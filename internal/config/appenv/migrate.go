@@ -15,16 +15,16 @@ import (
 )
 
 type legacyConfig struct {
-	Port                   int      `yaml:"port"`
-	Host                   string   `yaml:"host"`
-	AuthDir                string   `yaml:"auth-dir"`
-	Debug                  bool     `yaml:"debug"`
-	RequestRetry           int      `yaml:"request-retry"`
-	DisableCooling         bool     `yaml:"disable-cooling"`
-	UsageStatisticsEnabled bool     `yaml:"usage-statistics-enabled"`
-	PublicModelsEndpoint   bool     `yaml:"public-models-endpoint"`
-	ShutdownTimeoutSeconds int      `yaml:"shutdown-timeout"`
-	APIKeys                []string `yaml:"api-keys"`
+	Port                   int       `yaml:"port"`
+	Host                   string    `yaml:"host"`
+	AuthDir                string    `yaml:"auth-dir"`
+	Debug                  bool      `yaml:"debug"`
+	RequestRetry           int       `yaml:"request-retry"`
+	DisableCooling         bool      `yaml:"disable-cooling"`
+	UsageStatisticsEnabled bool      `yaml:"usage-statistics-enabled"`
+	PublicModelsEndpoint   bool      `yaml:"public-models-endpoint"`
+	ShutdownTimeoutSeconds int       `yaml:"shutdown-timeout"`
+	APIKeys                yaml.Node `yaml:"api-keys"`
 	RemoteManagement       struct {
 		SecretKey              string `yaml:"secret-key"`
 		AllowRemote            bool   `yaml:"allow-remote"`
@@ -123,7 +123,8 @@ func MigrateLegacy(ctx context.Context, store *Store, s *Settings, legacyDir str
 		if settingCount > 0 {
 			summary = append(summary, fmt.Sprintf("%d setting(s)", settingCount))
 		}
-		for i, key := range legacy.APIKeys {
+		apiKeys := collectLegacyAPIKeys(&legacy.APIKeys, true)
+		for i, key := range apiKeys {
 			if strings.TrimSpace(key) == "" {
 				continue
 			}
@@ -132,8 +133,8 @@ func MigrateLegacy(ctx context.Context, store *Store, s *Settings, legacyDir str
 				return "", fmt.Errorf("import API key: %w", err)
 			}
 		}
-		if len(legacy.APIKeys) > 0 {
-			summary = append(summary, fmt.Sprintf("%d API key(s)", len(legacy.APIKeys)))
+		if len(apiKeys) > 0 {
+			summary = append(summary, fmt.Sprintf("%d API key(s)", len(apiKeys)))
 		}
 		secret := legacy.RemoteManagement.SecretKey
 		if secret == "" {
@@ -213,6 +214,56 @@ func MigrateLegacy(ctx context.Context, store *Store, s *Settings, legacyDir str
 		return "", fmt.Errorf("write migration summary: %w", err)
 	}
 	return strings.Join(summary, ", "), nil
+}
+
+// collectLegacyAPIKeys walks the legacy api-keys node. Both the old flat list
+// and the newer nested layout (provider -> scalar key, or provider -> entries
+// with api-key fields) are supported. When direct is true, scalar values of
+// the current mapping are themselves keys.
+func collectLegacyAPIKeys(node *yaml.Node, direct bool) []string {
+	var out []string
+	if node == nil {
+		return out
+	}
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if direct {
+			if value := strings.TrimSpace(node.Value); value != "" {
+				out = append(out, value)
+			}
+		}
+	case yaml.SequenceNode:
+		for _, child := range node.Content {
+			if child.Kind == yaml.ScalarNode && direct {
+				if value := strings.TrimSpace(child.Value); value != "" {
+					out = append(out, value)
+				}
+				continue
+			}
+			out = append(out, collectLegacyAPIKeys(child, false)...)
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(node.Content); i += 2 {
+			key, value := node.Content[i], node.Content[i+1]
+			name := strings.ToLower(strings.TrimSpace(key.Value))
+			if name == "api-key" || name == "api_key" || name == "key" {
+				out = append(out, collectLegacyAPIKeys(value, true)...)
+				continue
+			}
+			if direct {
+				if value.Kind == yaml.ScalarNode {
+					out = append(out, collectLegacyAPIKeys(value, true)...)
+					continue
+				}
+				out = append(out, collectLegacyAPIKeys(value, false)...)
+				continue
+			}
+			if value.Kind == yaml.MappingNode || value.Kind == yaml.SequenceNode {
+				out = append(out, collectLegacyAPIKeys(value, false)...)
+			}
+		}
+	}
+	return out
 }
 
 func marshalLegacy(value any) (string, error) {

@@ -1,6 +1,8 @@
 # XinuGate — a self-hosted AI gateway that gives developers one endpoint for many providers
 
-> Dashboard screenshot: image will be added here.
+![XinuGate dashboard preview](assets/dashboard.png)
+
+*Dashboard preview (illustration of the Web UI).*
 
 ## Why XinuGate?
 
