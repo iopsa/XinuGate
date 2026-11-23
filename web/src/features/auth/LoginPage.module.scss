@@ -1,0 +1,499 @@
+@use '@/styles/variables.scss' as *;
+
+// Login page in the xinu-mail editorial "access terminal" style, adapted with
+// XinuGate's own identity (源 watermark, amber accent, unified gateway
+// marginalia). Colors follow the two-mode theme tokens so it flips with the
+// rest of the app.
+
+.container {
+  position: relative;
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: $font-family;
+  padding: calc(60px + 24px) 24px 32px;
+
+  @media (max-width: $breakpoint-mobile) {
+    padding: calc(52px + env(safe-area-inset-top, 0px) + 12px)
+      clamp(14px, 4vw, 20px)
+      calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+// Dotted wallpaper behind the card, masked to a soft vignette.
+.grid {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+  opacity: 0.56;
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--text-primary) 16%, transparent) 1px,
+    transparent 1.3px
+  );
+  background-size: 22px 22px;
+  mask-image: radial-gradient(80% 80% at 50% 48%, #000 12%, transparent 74%);
+  -webkit-mask-image: radial-gradient(80% 80% at 50% 48%, #000 12%, transparent 74%);
+}
+
+// Oversized brand glyph bleeding off the right edge.
+.watermark {
+  position: absolute;
+  right: -3vw;
+  top: 50%;
+  transform: translateY(-48%);
+  color: var(--text-primary);
+  font-family: $font-serif;
+  font-weight: 400;
+  font-size: min(72vh, 680px);
+  line-height: 0.75;
+  opacity: 0.045;
+  filter: blur(2px);
+  user-select: none;
+  pointer-events: none;
+
+  @media (max-width: $breakpoint-mobile) {
+    font-size: min(44vh, 260px);
+    right: -10px;
+    opacity: 0.035;
+    filter: blur(1.5px);
+  }
+}
+
+// Fixed top bar.
+.header {
+  position: fixed;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 60px;
+  padding: 0 clamp(18px, 4vw, 48px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-secondary) 88%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-sizing: border-box;
+
+  @media (max-width: $breakpoint-mobile) {
+    height: calc(52px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) clamp(14px, 4vw, 24px) 0;
+  }
+}
+
+.headerLogo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 500;
+
+  @media (max-width: 480px) {
+    font-size: 14px;
+    gap: 7px;
+  }
+}
+
+.headerGlyph {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+
+  @media (max-width: 480px) {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.headerRight {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  @media (max-width: 480px) {
+    gap: 8px;
+  }
+}
+
+.themeToggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  cursor: pointer;
+  color: var(--text-tertiary);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: 2px;
+  transition:
+    color 120ms ease,
+    border-color 120ms ease;
+
+  &:hover {
+    color: var(--text-primary);
+    border-color: var(--text-primary);
+  }
+
+  @media (max-width: 480px) {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-family: $font-mono;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+
+  @media (max-width: 480px) {
+    gap: 6px;
+    font-size: 7.5px;
+    letter-spacing: 0.12em;
+  }
+}
+
+.status i {
+  width: 5px;
+  height: 5px;
+  background: var(--text-primary);
+  animation: loginPulse 1.5s steps(2) infinite;
+}
+
+.formWrapper {
+  position: relative;
+  z-index: 2;
+  width: min(520px, 100%);
+  margin: auto 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.formKicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--text-tertiary);
+  font-family: $font-mono;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+
+  &::before {
+    content: '';
+    width: 18px;
+    height: 1px;
+    background: var(--text-tertiary);
+  }
+
+  @media (max-width: 480px) {
+    margin-bottom: 8px;
+    font-size: 7.5px;
+    gap: 8px;
+
+    &::before {
+      width: 14px;
+    }
+  }
+}
+
+.card {
+  width: 100%;
+  padding: clamp(28px, 5vw, 48px);
+  background: color-mix(in srgb, var(--bg-primary) 94%, transparent);
+  border: 1px solid var(--border-color);
+  border-radius: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  box-sizing: border-box;
+
+  @media (max-width: 480px) {
+    padding: 22px 18px 18px;
+  }
+}
+
+.formTitle {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  font-family: $font-serif;
+  font-size: clamp(34px, 6vw, 52px);
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+
+  @media (max-width: 480px) {
+    font-size: clamp(22px, 6.2vw, 26px);
+    line-height: 1.15;
+  }
+}
+
+.titleLead {
+  color: var(--text-primary);
+}
+
+.titleAccent {
+  color: var(--text-primary);
+  font-style: italic;
+}
+
+.formDesc {
+  margin: 10px 0 0;
+  max-width: 380px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.62;
+
+  @media (max-width: 480px) {
+    margin: 6px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+}
+
+.formBody {
+  width: 100%;
+  margin-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  @media (max-width: 480px) {
+    margin-top: 18px;
+    gap: 12px;
+  }
+
+  :global(.input) {
+    @media (max-width: $breakpoint-mobile) {
+      font-size: 16px; // Prevents iOS Safari auto-zoom on focus
+    }
+  }
+}
+
+.toggleAdvanced {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+}
+
+.toggleLabel {
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+
+  @media (max-width: 480px) {
+    font-size: 13px;
+  }
+}
+
+.errorBox {
+  background: rgba($error-color, 0.1);
+  border: 1px solid rgba($error-color, 0.4);
+  border-radius: $radius-md;
+  padding: $spacing-sm $spacing-md;
+  color: $error-color;
+  font-size: 14px;
+
+  @media (max-width: 480px) {
+    font-size: 13px;
+    padding: 6px 10px;
+  }
+}
+
+.formMeta {
+  margin-top: 11px;
+  display: flex;
+  justify-content: space-between;
+  color: var(--text-tertiary);
+  font-family: $font-mono;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+
+  @media (max-width: 480px) {
+    margin-top: 8px;
+    font-size: 7.5px;
+  }
+}
+
+.marginal {
+  position: absolute;
+  left: 24px;
+  bottom: 28px;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  color: var(--text-tertiary);
+  font-family: $font-mono;
+  font-size: 8px;
+  letter-spacing: 0.16em;
+  user-select: none;
+
+  @media (max-width: $breakpoint-mobile) {
+    display: none;
+  }
+}
+
+@keyframes loginPulse {
+  0%,
+  48% {
+    opacity: 1;
+  }
+  60%,
+  100% {
+    opacity: 0.2;
+  }
+}
+
+// Splash screen shown during automatic login.
+.splashScreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-secondary);
+  z-index: 100;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0) env(safe-area-inset-right, 0)
+    env(safe-area-inset-bottom, 0) env(safe-area-inset-left, 0);
+}
+
+@keyframes splashEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes splashLogoPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes splashLoading {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  50% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  50.01% {
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
+  }
+}
+
+.splashContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: $spacing-md;
+  animation: splashEnter 0.6s ease-out;
+  padding: 0 24px;
+  text-align: center;
+  box-sizing: border-box;
+
+  @media (max-width: 480px) {
+    gap: 12px;
+    padding: 0 16px;
+  }
+}
+
+.splashLogo {
+  height: 72px;
+  width: auto;
+  border-radius: $radius-md;
+  animation: splashLogoPulse 1.5s ease-in-out infinite;
+
+  @media (max-width: 480px) {
+    height: 58px;
+  }
+}
+
+.splashTitle {
+  font-family: $font-serif;
+  font-size: 28px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  letter-spacing: -0.01em;
+
+  @media (max-width: 480px) {
+    font-size: 22px;
+  }
+}
+
+.splashSubtitle {
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin: 0;
+  margin-top: -8px;
+
+  @media (max-width: 480px) {
+    font-size: 13px;
+    margin-top: -4px;
+  }
+}
+
+.splashLoader {
+  width: 120px;
+  height: 3px;
+  background: var(--border-color);
+  border-radius: $radius-full;
+  overflow: hidden;
+  margin-top: $spacing-md;
+
+  @media (max-width: 480px) {
+    width: 96px;
+    height: 2.5px;
+    margin-top: 10px;
+  }
+}
+
+.splashLoaderBar {
+  width: 100%;
+  height: 100%;
+  background: var(--primary-color);
+  border-radius: $radius-full;
+  animation: splashLoading 1.2s ease-in-out infinite;
+}

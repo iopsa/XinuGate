@@ -1,0 +1,110 @@
+
+
+@use './variables.scss' as *;
+@use './mixins.scss' as *;
+@use './reset.scss';
+@use './themes.scss';
+@use './components.scss';
+@use './layout.scss';
+
+body {
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  font-family: $font-family;
+  transition:
+    background-color $transition-normal,
+    color $transition-normal;
+}
+
+// Ryoku editorial typography helpers. Uppercase, wide-tracked labels in the
+// monospace face give sections the "eyebrow / tag" feel from ryoku.dev.
+.eyebrow,
+.section-eyebrow {
+  font-family: $font-mono;
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--text-tertiary);
+}
+
+// Theme switch: a hard-edged repaint that advances in discrete rows, the way a
+// terminal redraws a screen. Mirrors the scanline transition used across the
+// sibling projects (xinu-mail). Direction-agnostic on purpose: a repaint looks
+// the same either way. Uses the View Transitions API where available, with a
+// JS overlay fallback (.theme-scanline-fallback) driven from useThemeStore.
+:root {
+  --vt-duration: 260ms;
+  --vt-easing: steps(14, end);
+}
+
+.theme-scanline-fallback {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  pointer-events: none;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+// The incoming theme always sits on top and wipes over the old one.
+::view-transition-new(root) {
+  z-index: 2;
+  clip-path: inset(0 0 100% 0);
+  animation: vt-scanline var(--vt-duration) var(--vt-easing) forwards;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+@keyframes vt-scanline {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  // The theme change keeps its short scanline feedback so the control never
+  // appears broken, while all other interface motion stays reduced elsewhere.
+  ::view-transition-new(root) {
+    animation-duration: var(--vt-duration) !important;
+  }
+}
+
+
+html.modal-open,
+body.modal-open {
+  overflow: hidden;
+}
+
+body.modal-open .content {
+  overflow: hidden;
+}
+
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-secondary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-color);
+  border-radius: $radius-full;
+
+  &:hover {
+    background: var(--border-hover);
+  }
+}
+

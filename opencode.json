@@ -1,0 +1,15 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "figma": {
+        "type": "local",
+        "command": [
+          "bash",
+          "-c",
+          "exec npx -y figma-developer-mcp@latest --stdio --figma-api-key=\"$(cat /root/.config/opencode/figma-token)\""
+        ]
+      }
+    }
+  }
+}

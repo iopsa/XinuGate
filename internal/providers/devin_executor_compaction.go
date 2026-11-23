@@ -1,0 +1,72 @@
+package executor
+
+import (
+	"context"
+	"net/http"
+
+	"xinugate/internal/providers/helps"
+	"xinugate/internal/thinking"
+	sdktranslator "xinugate/sdk/translator"
+	xinugateauth "xinugate/sdk/xinugate/auth"
+	xinugateexecutor "xinugate/sdk/xinugate/executor"
+)
+
+// executeDevinResponsesCompaction handles Codex remote compaction v2 for the
+// native Devin route. Devin has no native compaction endpoint, so the summary
+// is generated with the same model through the normal Execute path and sealed
+// into a CPA compaction capsule, mirroring the Kimi/Meta/OpenAI-compat routes.
+func (e *DevinExecutor) executeDevinResponsesCompaction(ctx context.Context, auth *xinugateauth.Auth, req xinugateexecutor.Request, opts xinugateexecutor.Options) (xinugateexecutor.Response, error) {
+	var resp xinugateexecutor.Response
+	baseModel := thinking.ParseSuffix(req.Model).ModelName
+	summaryPayload := helps.PrepareAntigravityCompactionSummaryPayload(helps.ResponsesCompactionSourcePayload(req, opts), baseModel)
+	summaryReq := xinugateexecutor.Request{
+		Model:    req.Model,
+		Payload:  summaryPayload,
+		Metadata: req.Metadata,
+	}
+	summaryOpts := opts
+	summaryOpts.Alt = ""
+	summaryOpts.Stream = false
+	summaryOpts.OriginalRequest = nil
+	summaryOpts.SourceFormat = sdktranslator.FormatOpenAIResponse
+	summaryOpts.ResponseFormat = sdktranslator.FormatOpenAIResponse
+
+	summaryResp, errSummary := e.Execute(ctx, auth, summaryReq, summaryOpts)
+	if errSummary != nil {
+		return resp, errSummary
+	}
+	respPayload, errBuild := helps.BuildResponsesCompactionResponseFromSummary(baseModel, summaryResp.Payload)
+	if errBuild != nil {
+		return resp, statusErr{code: http.StatusBadGateway, msg: errBuild.Error()}
+	}
+	return xinugateexecutor.Response{
+		Payload: respPayload,
+		Headers: summaryResp.Headers,
+	}, nil
+}
+
+// executeDevinResponsesCompactionStream emits the sealed compaction response
+// as the Responses SSE event sequence Codex expects for remote compaction v2.
+func (e *DevinExecutor) executeDevinResponsesCompactionStream(ctx context.Context, auth *xinugateauth.Auth, req xinugateexecutor.Request, opts xinugateexecutor.Options) (*xinugateexecutor.StreamResult, error) {
+	baseModel := thinking.ParseSuffix(req.Model).ModelName
+	summaryResp, errSummary := e.executeDevinResponsesCompaction(ctx, auth, req, opts)
+	if errSummary != nil {
+		return nil, errSummary
+	}
+	chunks, errChunks := helps.BuildResponsesCompactionStreamChunksFromResponse(baseModel, summaryResp.Payload)
+	if errChunks != nil {
+		return nil, statusErr{code: http.StatusBadGateway, msg: errChunks.Error()}
+	}
+	out := make(chan xinugateexecutor.StreamChunk, len(chunks))
+	for _, chunk := range chunks {
+		out <- xinugateexecutor.StreamChunk{Payload: chunk}
+	}
+	close(out)
+
+	headers := summaryResp.Headers.Clone()
+	if headers == nil {
+		headers = make(http.Header)
+	}
+	headers.Set("Content-Type", "text/event-stream")
+	return &xinugateexecutor.StreamResult{Headers: headers, Chunks: out}, nil
+}

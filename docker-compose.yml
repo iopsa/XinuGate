@@ -1,0 +1,27 @@
+services:
+  xinugate:
+    image: ${XINUGATE_IMAGE:-xinugate:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-none}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: xinugate
+    environment:
+      PORT: ${PORT:-20128}
+      HOST: ${HOST:-${BIND_ADDR:-0.0.0.0}}
+      BIND_ADDR: ${BIND_ADDR:-${HOST:-0.0.0.0}}
+      DATA_DIR: /data
+      INITIAL_PASSWORD: ${INITIAL_PASSWORD:-}
+      XINUGATE_API_KEY: ${XINUGATE_API_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      AUTO_UPDATE: ${AUTO_UPDATE:-false}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${PORT:-20128}:${PORT:-20128}"
+    volumes:
+      - ${DATA_DIR_HOST:-./data}:/data
+    restart: unless-stopped

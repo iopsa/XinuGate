@@ -1,0 +1,194 @@
+/**
+ * Ryoku-inspired theme tokens.
+ *
+ * Two modes only: a warm ink-on-charcoal dark default ([data-theme='dark'],
+ * aligned with the sibling projects) and a light paper fallback (:root). Token
+ * names are preserved so every component inherits the look without edits.
+ */
+
+:root {
+  // Paper stack: page is warm bone, cards a touch lighter.
+  --bg-secondary: #f4f1ea; // page background (paper)
+  --bg-primary: #faf8f3; // card / container surface
+  --bg-tertiary: #ece7dc; // hover / muted fill
+  --bg-hover: var(--bg-tertiary);
+  --bg-quinary: #f0ece3;
+  --bg-error-light: rgba(176, 74, 58, 0.1);
+  --floating-surface: #fbf9f4;
+  --floating-shadow: 0 16px 40px rgba(28, 26, 23, 0.14);
+
+  // Ink stack.
+  --text-primary: #1c1a17;
+  --text-secondary: #57524b;
+  --text-tertiary: #8f8880;
+  --text-quaternary: #b7b0a6;
+  --text-muted: var(--text-tertiary);
+
+  // Hairline borders.
+  --border-color: #e2ddd3;
+  --border-secondary: var(--border-color);
+  --border-primary: #d3ccbf;
+  --border-hover: #c3bbac;
+
+  // Primary action = ink (editorial, high contrast).
+  --primary-color: #1c1a17;
+  --primary-hover: #322e29;
+  --primary-active: #44403a;
+  --primary-contrast: #f7f4ee;
+
+  --success-color: #3f8f5f;
+  --quota-medium-color: #c8862a;
+  --warning-color: #b04a3a;
+  --error-color: #b04a3a;
+  --danger-color: var(--error-color);
+  --info-color: var(--text-secondary);
+
+  --warning-bg: rgba(176, 74, 58, 0.1);
+  --warning-border: rgba(176, 74, 58, 0.3);
+  --warning-text: var(--warning-color);
+
+  --success-badge-bg: rgba(63, 143, 95, 0.14);
+  --success-badge-text: #2c6844;
+  --success-badge-border: rgba(63, 143, 95, 0.38);
+
+  --failure-badge-bg: rgba(176, 74, 58, 0.12);
+  --failure-badge-text: #8a3a30;
+  --failure-badge-border: rgba(176, 74, 58, 0.34);
+
+  --count-badge-bg: rgba(28, 26, 23, 0.08);
+  --count-badge-text: var(--text-primary);
+
+  --shadow: 0 1px 2px 0 rgb(28 26 23 / 0.06);
+  --shadow-lg: 0 12px 28px -8px rgb(28 26 23 / 0.16);
+
+  // Crisp corners: the editorial look favors near-square cards.
+  --radius-md: 3px;
+
+  // Workbench tokens (Home parity).
+  --primary-8: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  --primary-10: color-mix(in srgb, var(--primary-color) 10%, transparent);
+  --primary-30: color-mix(in srgb, var(--primary-color) 30%, transparent);
+
+  // Amber / sun accent (used sparingly for highlight, matches ryoku).
+  --amber-color: #c8862a;
+  --amber-text: #8a5a12;
+  --amber-10: color-mix(in srgb, var(--amber-color) 12%, transparent);
+  --amber-30: color-mix(in srgb, var(--amber-color) 32%, transparent);
+  --accent-color: var(--amber-color);
+  --accent-strong: #b3741d;
+
+  --destructive-color: var(--error-color);
+  --destructive-10: color-mix(in srgb, var(--destructive-color) 10%, transparent);
+  --destructive-30: color-mix(in srgb, var(--destructive-color) 30%, transparent);
+  --muted-bg: var(--bg-tertiary);
+  --muted-foreground: var(--text-secondary);
+  --accent-bg: var(--bg-tertiary);
+
+  // Glass effect (blurred surfaces).
+  --glass-blur: 8px;
+  --glass-backdrop-filter: blur(var(--glass-blur));
+  --glass-filter: blur(var(--glass-blur));
+  --glass-bg: color-mix(in srgb, var(--bg-secondary) 90%, transparent);
+  --glass-bg-secondary: color-mix(in srgb, var(--bg-primary) 90%, transparent);
+  --glass-border: color-mix(in srgb, var(--border-color) 70%, transparent);
+
+  --viz-success: #3f8f5f;
+  --viz-failure: #b04a3a;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-press: 160ms;
+  --dur-hover: 200ms;
+}
+
+
+[data-theme='dark'] {
+  // Ink-on-charcoal, tuned to match the sibling projects (portofolio,
+  // archive-worker): warm near-black canvas with bone paper text.
+  --bg-secondary: #11100e; // page canvas (portofolio --canvas)
+  --bg-primary: #191714; // card / surface (portofolio --surface)
+  --bg-tertiary: #221f1a; // hover / muted fill
+  --bg-hover: #2a2620;
+  --bg-quinary: #14120f;
+  --bg-error-light: rgba(211, 118, 100, 0.18);
+  --floating-surface: #201d18;
+  --floating-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+
+  // Bone ink stack (family --paper #cdc4ba, --ink-bright #eee8df).
+  --text-primary: #e6ded2;
+  --text-secondary: #b0a9a0;
+  --text-tertiary: #958f87;
+  --text-quaternary: #6b645c;
+  --text-muted: var(--text-tertiary);
+
+  // Hairline borders derived from bone ink at low opacity (family --line).
+  --border-color: rgba(205, 196, 186, 0.16);
+  --border-secondary: var(--border-color);
+  --border-primary: rgba(205, 196, 186, 0.26);
+  --border-hover: rgba(205, 196, 186, 0.42);
+
+  // On dark, ink flips to bone so primary buttons stay high-contrast.
+  --primary-color: #e6ded2;
+  --primary-hover: #f0e9de;
+  --primary-active: #d6cec1;
+  --primary-contrast: #14120f;
+
+  --success-color: #4faf78;
+  --quota-medium-color: #e0aa4a;
+  --warning-color: #d37664;
+  --error-color: #d37664;
+  --danger-color: var(--error-color);
+  --info-color: var(--text-secondary);
+
+  --warning-bg: rgba(211, 118, 100, 0.2);
+  --warning-border: rgba(211, 118, 100, 0.42);
+  --warning-text: #eaa99c;
+
+  --success-badge-bg: rgba(79, 175, 120, 0.18);
+  --success-badge-text: #8fd6ab;
+  --success-badge-border: rgba(79, 175, 120, 0.42);
+
+  --failure-badge-bg: rgba(211, 118, 100, 0.2);
+  --failure-badge-text: #eaa99c;
+  --failure-badge-border: rgba(211, 118, 100, 0.44);
+
+  --count-badge-bg: rgba(242, 237, 228, 0.12);
+  --count-badge-text: var(--text-primary);
+
+  --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 14px 30px -8px rgb(0 0 0 / 0.45);
+
+  --radius-md: 3px;
+
+  --primary-8: color-mix(in srgb, var(--primary-color) 8%, transparent);
+  --primary-10: color-mix(in srgb, var(--primary-color) 10%, transparent);
+  --primary-30: color-mix(in srgb, var(--primary-color) 30%, transparent);
+  --amber-color: #d99a3c;
+  --amber-text: #f0c579;
+  --amber-10: color-mix(in srgb, var(--amber-color) 16%, transparent);
+  --amber-30: color-mix(in srgb, var(--amber-color) 40%, transparent);
+  --accent-color: var(--amber-color);
+  --accent-strong: #e0aa4a;
+  --destructive-color: var(--error-color);
+  --destructive-10: color-mix(in srgb, var(--destructive-color) 16%, transparent);
+  --destructive-30: color-mix(in srgb, var(--destructive-color) 40%, transparent);
+  --muted-bg: var(--bg-tertiary);
+  --muted-foreground: var(--text-secondary);
+  --accent-bg: var(--bg-tertiary);
+
+  --glass-border: color-mix(in srgb, var(--border-color) 60%, transparent);
+
+  --viz-success: #4faf78;
+  --viz-failure: #d37664;
+}
+
+@media (max-width: 768px),
+  (prefers-reduced-motion: reduce),
+  (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-backdrop-filter: none;
+    --glass-filter: none;
+    --glass-bg: var(--bg-primary);
+    --glass-bg-secondary: var(--bg-secondary);
+    --glass-border: var(--border-color);
+  }
+}

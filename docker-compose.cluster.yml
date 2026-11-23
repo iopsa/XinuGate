@@ -1,0 +1,37 @@
+services:
+  xinugate:
+    image: ${XINUGATE_IMAGE:-xinugate:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-none}
+        BUILD_DATE: ${BUILD_DATE:-unknown}
+    container_name: xinugate-cluster
+    environment:
+      PORT: ${XINUGATE_PORT:-20128}
+      HOST: ${XINUGATE_HOST:-${XINUGATE_BIND_ADDR:-0.0.0.0}}
+      BIND_ADDR: ${XINUGATE_BIND_ADDR:-${XINUGATE_HOST:-0.0.0.0}}
+      DATA_DIR: /data
+      INITIAL_PASSWORD: ${XINUGATE_INITIAL_PASSWORD:-}
+      XINUGATE_API_KEY: ${XINUGATE_API_KEY:-}
+      LOG_LEVEL: ${XINUGATE_LOG_LEVEL:-info}
+      AUTO_UPDATE: ${XINUGATE_AUTO_UPDATE:-false}
+      ENCRYPTION_KEY: ${XINUGATE_ENCRYPTION_KEY:-}
+      HOME_JWT: ${XINUGATE_HOME_JWT:-}
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${XINUGATE_PORT:-20128}:${XINUGATE_PORT:-20128}"
+    volumes:
+      - ${XINUGATE_DATA_DIR_HOST:-./data}:/data
+    command: >
+      sh -eu -c '
+        if [ -z "$$HOME_JWT" ]; then
+          echo "XINUGATE_HOME_JWT is required" >&2
+          exit 1
+        fi
+
+        exec ./xinugate -home-jwt "$$HOME_JWT"
+      '
+    restart: unless-stopped
