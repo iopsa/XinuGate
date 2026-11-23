@@ -11,8 +11,9 @@ import (
 	"strings"
 	"time"
 
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/redisqueue"
+
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -452,10 +453,6 @@ func readRESPArray(reader *bufio.Reader) ([]string, error) {
 		args = append(args, value)
 	}
 	return args, nil
-}
-
-func readRESPString(reader *bufio.Reader) (string, error) {
-	return readRESPStringWithBudget(reader, nil)
 }
 
 func readRESPStringWithBudget(reader *bufio.Reader, remainingBytes *int) (string, error) {

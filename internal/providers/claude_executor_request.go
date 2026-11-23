@@ -11,9 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
-	log "github.com/sirupsen/logrus"
 	claudeauth "xinugate/internal/accounts/claude"
 	"xinugate/internal/buildinfo"
 	"xinugate/internal/config"
@@ -23,6 +20,10 @@ import (
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
 	"xinugate/sdk/xinugate/session"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/gin-gonic/gin"
 )
@@ -987,11 +988,6 @@ func extractAndRemoveBetasDoc(doc *ojson.Doc) ([]string, bool) {
 	return betas, doc.Delete("betas") == nil
 }
 
-func claudeToolChoiceForcesToolUse(body []byte) bool {
-	toolChoiceType := ojson.GetBytesNoCopy(body, "tool_choice.type").String()
-	return toolChoiceType == "any" || toolChoiceType == "tool"
-}
-
 func claudeToolChoiceForcesToolUseDoc(doc *ojson.Doc) bool {
 	if doc == nil {
 		return false
@@ -1766,14 +1762,6 @@ func claudeMessagesHaveMidSystemMessage(messages ojson.Result) bool {
 		return true
 	})
 	return found
-}
-
-func rebuildMidSystemMessagesToTopLevel(payload []byte) []byte {
-	doc := ojson.NewDoc(payload)
-	if !rebuildMidSystemMessagesToTopLevelDoc(doc) {
-		return payload
-	}
-	return doc.Bytes()
 }
 
 func rebuildMidSystemMessagesToTopLevelDoc(doc *ojson.Doc) bool {

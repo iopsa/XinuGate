@@ -12,11 +12,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
-	"github.com/klauspost/compress/zstd"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/config"
 	"xinugate/internal/misc"
 	"xinugate/internal/providers/helps"
@@ -26,6 +21,12 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/klauspost/compress/zstd"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -429,14 +430,6 @@ func applyCodexSIWCRequestBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions b
 	return changed
 }
 
-func applyCodexSIWCWebsocketBodyRules(body []byte, hasExplicitInstructions bool, opts ...xinugateexecutor.Options) []byte {
-	doc := ojson.NewDoc(body)
-	if !applyCodexSIWCWebsocketBodyRulesDoc(doc, hasExplicitInstructions, opts...) {
-		return body
-	}
-	return doc.Bytes()
-}
-
 func applyCodexSIWCWebsocketBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...xinugateexecutor.Options) bool {
 	if doc == nil {
 		return false
@@ -452,14 +445,6 @@ func applyCodexSIWCWebsocketBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions
 		changed = true
 	}
 	return changed
-}
-
-func applyCodexSIWCCompactBodyRules(body []byte, hasExplicitInstructions bool, opts ...xinugateexecutor.Options) []byte {
-	doc := ojson.NewDoc(body)
-	if !applyCodexSIWCCompactBodyRulesDoc(doc, hasExplicitInstructions, opts...) {
-		return body
-	}
-	return doc.Bytes()
 }
 
 func applyCodexSIWCCompactBodyRulesDoc(doc *ojson.Doc, hasExplicitInstructions bool, opts ...xinugateexecutor.Options) bool {
@@ -955,10 +940,6 @@ func normalizeCodexParallelToolCallsForToolsDoc(doc *ojson.Doc) bool {
 	}
 
 	return doc.Delete("parallel_tool_calls") == nil
-}
-
-func publishCodexImageToolUsage(ctx context.Context, reporter *helps.UsageReporter, body []byte, completedData []byte) {
-	publishCodexImageToolUsageWithOutputItems(ctx, reporter, body, completedData, nil, nil)
 }
 
 func publishCodexImageToolUsageWithOutputItems(ctx context.Context, reporter *helps.UsageReporter, body []byte, completedData []byte, itemsByIndex map[int64][]byte, fallback [][]byte) {

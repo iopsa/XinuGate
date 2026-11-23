@@ -7,12 +7,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"xinugate/internal/providers/helps"
 	"xinugate/internal/thinking"
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 type claudeCompactionSummaryContextKey struct{}
@@ -21,10 +22,6 @@ type claudeCompactionSummaryContextKey struct{}
 // before translation. Unrecognized capsules fail the request instead of being dropped.
 func expandClaudeResponsesCompaction(req *xinugateexecutor.Request, opts *xinugateexecutor.Options) error {
 	return helps.ExpandResponsesCompactionCapsules(req, opts, "claude")
-}
-
-func dropForeignClaudeCompactionItems(payload []byte) []byte {
-	return helps.DropForeignResponsesCompactionItems(payload, "claude")
 }
 
 func claudeResponsesCompactionRequested(req xinugateexecutor.Request, opts xinugateexecutor.Options) bool {
@@ -160,25 +157,12 @@ func finalizeClaudeCompactionSummaryBodyDoc(doc *ojson.Doc) bool {
 	return flattenClaudeToolBlocksForCompactionDoc(doc)
 }
 
-func claudeBodyHasToolDefinitions(body []byte) bool {
-	tools := ojson.GetBytesNoCopy(body, "tools")
-	return tools.IsArray() && len(tools.Array()) > 0
-}
-
 func claudeDocHasToolDefinitions(doc *ojson.Doc) bool {
 	if doc == nil {
 		return false
 	}
 	tools := doc.Get("tools")
 	return tools.IsArray() && len(tools.Array()) > 0
-}
-
-func flattenClaudeToolBlocksForCompaction(body []byte) []byte {
-	doc := ojson.NewDoc(body)
-	if !flattenClaudeToolBlocksForCompactionDoc(doc) {
-		return body
-	}
-	return doc.Bytes()
 }
 
 func flattenClaudeToolBlocksForCompactionDoc(doc *ojson.Doc) bool {

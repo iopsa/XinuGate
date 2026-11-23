@@ -17,8 +17,6 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
 	"xinugate/internal/thinking"
@@ -26,6 +24,9 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -644,14 +645,6 @@ func codexRewriteOpenAIImageEditMultipartToJSON(payload []byte, model string, bo
 	return doc.Bytes(), "application/json", nil
 }
 
-func codexSetOpenAIImageEditFormValues(out []byte, key string, values []string) []byte {
-	doc := ojson.NewDoc(out)
-	if !codexSetOpenAIImageEditFormValuesDoc(doc, key, values) {
-		return out
-	}
-	return doc.Bytes()
-}
-
 func codexSetOpenAIImageEditFormValuesDoc(doc *ojson.Doc, key string, values []string) bool {
 	if doc == nil || len(values) == 0 {
 		return false
@@ -668,12 +661,6 @@ func codexSetOpenAIImageEditFormValuesDoc(doc *ojson.Doc, key string, values []s
 		items = append(items, codexOpenAIImageEditFormJSONValue(key, value))
 	}
 	return doc.SetRawBytes(path, helps.JoinRawJSONArray(items)) == nil
-}
-
-func codexSetOpenAIImageEditFormValue(out []byte, path string, value string) []byte {
-	item := codexOpenAIImageEditFormJSONValue(path, value)
-	out, _ = ojson.SetRawBytes(out, path, item)
-	return out
 }
 
 func codexSetOpenAIImageEditFormValueDoc(doc *ojson.Doc, path string, value string) bool {

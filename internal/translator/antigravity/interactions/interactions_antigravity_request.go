@@ -4,10 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
 )
 
 func ConvertInteractionsRequestToAntigravity(modelName string, inputRawJSON []byte, stream bool) ([]byte, error) {
@@ -731,31 +732,6 @@ func appendInteractionsNativeContentToAntigravity(ctx *antigravityInteractionsIn
 	}
 }
 
-func appendInteractionsStepContentToAntigravity(items *[][]byte, role string, step ojson.Result, thought bool) {
-	content := step.Get("content")
-	if !content.Exists() {
-		return
-	}
-	partItems := make([][]byte, 0, 4)
-	if content.IsArray() {
-		content.ForEach(func(_, part ojson.Result) bool {
-			if partJSON := appendInteractionsContentToAntigravityPart(nil, part, thought); len(partJSON) > 0 {
-				partItems = append(partItems, partJSON)
-			}
-			return true
-		})
-	} else if content.IsObject() {
-		if partJSON := appendInteractionsContentToAntigravityPart(nil, content, thought); len(partJSON) > 0 {
-			partItems = append(partItems, partJSON)
-		}
-	} else if content.Type == ojson.String {
-		partItems = append(partItems, antigravityTextPartJSON(content.String(), thought))
-	}
-	if len(partItems) > 0 {
-		*items = append(*items, antigravityContent(role, partItems))
-	}
-}
-
 func appendInteractionsContentListToAntigravity(ctx *antigravityInteractionsInputContext, role string, content ojson.Result) {
 	if !content.Exists() {
 		return
@@ -840,16 +816,6 @@ func appendInteractionsContentToAntigravityPart(_ []byte, content ojson.Result, 
 		}
 	}
 	return nil
-}
-
-func appendInteractionsFunctionCallToAntigravity(items *[][]byte, step ojson.Result) {
-	part := buildAntigravityFunctionCallPart(step)
-	*items = append(*items, antigravityContent("model", [][]byte{part}))
-}
-
-func appendInteractionsFunctionResultToAntigravity(items *[][]byte, step ojson.Result) {
-	part := buildAntigravityFunctionResultPart(step)
-	*items = append(*items, antigravityContent("user", [][]byte{part}))
 }
 
 func copyInteractionsToolsToAntigravityDoc(outDoc *ojson.Doc, root ojson.Result, functionNameMap map[string]string) {

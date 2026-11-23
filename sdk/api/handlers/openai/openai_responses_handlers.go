@@ -15,11 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/MoeForge/moego/regexp"
-	"github.com/gin-gonic/gin"
-	"xinugate/internal/client/codex/optimize-multi-agent-v2"
+	multiagentv2 "xinugate/internal/client/codex/optimize-multi-agent-v2"
 	"xinugate/internal/clienterror"
 	. "xinugate/internal/constant"
 	"xinugate/internal/httpwire"
@@ -29,6 +25,11 @@ import (
 	sdkaccess "xinugate/sdk/access"
 	"xinugate/sdk/api/handlers"
 	"xinugate/sdk/xinugate/usage"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/MoeForge/moego/regexp"
+	"github.com/gin-gonic/gin"
 )
 
 func writeResponsesSSEChunk(w io.Writer, chunk []byte) error {
@@ -507,10 +508,6 @@ func responsesSSECanInferBodyError(streamEvent, payloadType string) bool {
 		return false
 	}
 	return true
-}
-
-func responsesSSEPayloadHasError(payload []byte) bool {
-	return responsesSSEPayloadHasErrorForEvent("", payload)
 }
 
 func responsesSSEPayloadHasErrorForEvent(streamEvent string, payload []byte) bool {

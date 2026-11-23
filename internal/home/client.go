@@ -18,14 +18,15 @@ import (
 	"sync/atomic"
 	"time"
 
+	"xinugate/internal/config"
+	"xinugate/internal/kvstore"
+	"xinugate/sdk/pluginstore"
+
 	"github.com/MoeForge/moego/json"
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
 	"github.com/redis/go-redis/v9/maintnotifications"
 	log "github.com/sirupsen/logrus"
-	"xinugate/internal/config"
-	"xinugate/internal/kvstore"
-	"xinugate/sdk/pluginstore"
 )
 
 const (
@@ -2244,22 +2245,4 @@ func isTimeoutError(err error) bool {
 	}
 	var netErr net.Error
 	return errors.As(err, &netErr) && netErr.Timeout()
-}
-
-func sleepWithContext(ctx context.Context, d time.Duration) {
-	if d <= 0 {
-		return
-	}
-	timer := time.NewTimer(d)
-	defer timer.Stop()
-	if ctx == nil {
-		<-timer.C
-		return
-	}
-	select {
-	case <-ctx.Done():
-		return
-	case <-timer.C:
-		return
-	}
 }

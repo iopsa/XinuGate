@@ -28,14 +28,12 @@ auths/*
 /auths
 !auths/.gitkeep
 
-# Internal Phase 0 audit (not published)
-FINGERPRINT_AUDIT.md
 
 # Documentation
 docs/*
-!docs/management-api.md
-!docs/websocket-tunnel.md
-!docs/websocket-tunnel_CN.md
+!docs/api/
+!docs/guides/
+!docs/sdk/
 AGENTS.md
 CLAUDE.md
 GEMINI.md

@@ -4,16 +4,16 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	log "github.com/sirupsen/logrus"
 	"xinugate/sdk/pluginabi"
 	"xinugate/sdk/pluginapi"
+
+	"github.com/MoeForge/moego/json"
+	log "github.com/sirupsen/logrus"
 )
 
 type rpcPluginAdapter struct {
@@ -852,18 +852,4 @@ func (a rpcQuotaProvider) ResetQuota(ctx context.Context, req pluginapi.QuotaRes
 		QuotaResetRequest: req,
 		HostCallbackID:    callbackID,
 	})
-}
-
-func httpResponseFromPlugin(resp pluginapi.ExecutorHTTPResponse, req *http.Request) *http.Response {
-	status := resp.StatusCode
-	if status == 0 {
-		status = http.StatusOK
-	}
-	return &http.Response{
-		StatusCode: status,
-		Status:     fmt.Sprintf("%d %s", status, http.StatusText(status)),
-		Header:     cloneHeader(resp.Headers),
-		Body:       io.NopCloser(bytes.NewReader(bytes.Clone(resp.Body))),
-		Request:    req,
-	}
 }

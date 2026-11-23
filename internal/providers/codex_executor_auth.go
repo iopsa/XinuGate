@@ -10,14 +10,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	log "github.com/sirupsen/logrus"
 	codexauth "xinugate/internal/accounts/codex"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
 	sdkauth "xinugate/sdk/auth"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	log "github.com/sirupsen/logrus"
 )
 
 const defaultOpenAISIWCBaseURL = "https://api.openai.com/v1"
@@ -49,10 +50,6 @@ func codexUseSIWC(auth *xinugateauth.Auth) bool {
 
 func codexUseSIWCForRequest(ctx context.Context, auth *xinugateauth.Auth, clientHeaders ...http.Header) bool {
 	return xinugateauth.IsCodexUseSIWCForRequest(ctx, auth, clientHeaders...)
-}
-
-func ensureCodexSIWCCredentials(auth *xinugateauth.Auth, apiKey string) error {
-	return ensureCodexSIWCCredentialsForRequest(context.Background(), auth, apiKey)
 }
 
 func ensureCodexSIWCCredentialsForRequest(ctx context.Context, auth *xinugateauth.Auth, apiKey string, clientHeaders ...http.Header) error {

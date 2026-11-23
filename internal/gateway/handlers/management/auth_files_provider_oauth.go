@@ -13,10 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/accounts/antigravity"
 	"xinugate/internal/accounts/claude"
 	"xinugate/internal/accounts/codex"
@@ -30,6 +26,11 @@ import (
 	sdkAuth "xinugate/sdk/auth"
 	"xinugate/sdk/pluginapi"
 	coreauth "xinugate/sdk/xinugate/auth"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 )
 
 type codexOAuthService interface {
@@ -423,10 +424,6 @@ func (h *Handler) RequestCodexToken(c *gin.Context) {
 func isIdentitylessOAuthProvider(provider string) bool {
 	trimmed := strings.ToLower(strings.TrimSpace(provider))
 	return trimmed == "kimi" || trimmed == "kimi-ai"
-}
-
-func matchesOAuthRecoveryTarget(target oauthRecoveryTarget, email, accountID, candidateFileName string) bool {
-	return matchesOAuthRecoveryTargetWithOrg(target, email, accountID, "", candidateFileName)
 }
 
 func matchesOAuthRecoveryTargetWithOrg(target oauthRecoveryTarget, email, accountID, organizationID, candidateFileName string) bool {

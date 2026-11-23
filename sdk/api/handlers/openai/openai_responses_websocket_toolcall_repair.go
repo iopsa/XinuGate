@@ -7,9 +7,10 @@ import (
 	"sync"
 	"time"
 
+	"xinugate/internal/util"
+
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"xinugate/internal/util"
 )
 
 const (
@@ -332,10 +333,6 @@ func (t *responsesWebsocketToolCacheTurn) commit() {
 			defaultWebsocketToolCallCache.record(t.sessionKey, callID, t.calls[callID])
 		}
 	}
-}
-
-func repairResponsesWebsocketToolCalls(sessionKey string, payload []byte) []byte {
-	return repairResponsesWebsocketToolCallsWithCaches(defaultWebsocketToolOutputCache, defaultWebsocketToolCallCache, sessionKey, payload)
 }
 
 func repairResponsesWebsocketToolCallsWithoutRecording(sessionKey string, payload []byte) []byte {

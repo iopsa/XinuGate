@@ -9,14 +9,15 @@ import (
 	"context"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/cache"
 	sigcompat "xinugate/internal/signature"
 	"xinugate/internal/thinking"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/translator/gemini/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 func resolveThinkingSignature(modelName, thinkingText, rawSignature string) string {
@@ -47,14 +48,6 @@ func resolveThinkingSignatureRequired(ctx context.Context, modelName, thinkingTe
 		return signature, nil
 	}
 	return resolveBypassModeSignatureForProvider(targetProvider, rawSignature), nil
-}
-
-func resolveCacheModeSignature(modelName, thinkingText, rawSignature string) string {
-	signature, errSignature := resolveCacheModeSignatureRequired(context.Background(), modelName, thinkingText, rawSignature)
-	if errSignature != nil {
-		return ""
-	}
-	return signature
 }
 
 func resolveCacheModeSignatureRequired(ctx context.Context, modelName, thinkingText, rawSignature string) (string, error) {

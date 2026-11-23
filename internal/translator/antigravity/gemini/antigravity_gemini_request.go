@@ -9,13 +9,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/signature"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/translator/gemini/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 // ConvertGeminiRequestToAntigravity parses and transforms a Antigravity API request into Gemini API format.
@@ -292,10 +293,6 @@ func removeEmptyGeminiFunctionToolsDocAt(doc *ojson.Doc, prefix string) bool {
 
 func removeEmptyGeminiSystemInstructionParts(rawJSON []byte) []byte {
 	return signature.SanitizeGeminiSystemInstruction(rawJSON, "request.contents")
-}
-
-func removeEmptyGeminiSystemInstructionPartsDoc(doc *ojson.Doc) {
-	signature.SanitizeGeminiSystemInstructionDoc(doc, "request.contents")
 }
 
 // geminiFunctionNameFields lists the part fields that can carry a function name.

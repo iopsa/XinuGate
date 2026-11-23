@@ -13,14 +13,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/misc"
 	"xinugate/internal/providers/helps"
 	"xinugate/internal/registry"
 	"xinugate/internal/util"
 	xinugateauth "xinugate/sdk/xinugate/auth"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 )
 
 func (e *AntigravityExecutor) buildRequest(ctx context.Context, auth *xinugateauth.Auth, token, modelName string, payload []byte, stream bool, alt, baseURL string, derivedSessionIDs ...string) (*http.Request, error) {
@@ -223,10 +224,6 @@ func sanitizeAntigravityToolSchemasForModelDoc(doc *ojson.Doc, useAntigravitySch
 		return false
 	}
 	return true
-}
-
-func sanitizeAntigravityToolSchemaDocument(payloadStr string, useAntigravitySchema bool) string {
-	return sanitizeAntigravityToolSchemaDocumentForModel(payloadStr, useAntigravitySchema, false)
 }
 
 // antigravityDeclarationContainers lists both spellings of the declarations
@@ -494,33 +491,6 @@ func isParameterSchemaPath(schemaPath string) bool {
 	return strings.HasPrefix(key, "parameters")
 }
 
-func cleanAntigravitySchemasAtPaths(payloadStr string, schemaPaths []string, clean func(string) string) string {
-	var doc *ojson.Doc
-	changed := false
-	for _, schemaPath := range schemaPaths {
-		schema := ojson.Get(payloadStr, schemaPath)
-		if !schema.Exists() {
-			continue
-		}
-		cleanedSchema := clean(schema.Raw)
-		if cleanedSchema == schema.Raw {
-			continue
-		}
-		if doc == nil {
-			doc = ojson.NewDoc([]byte(payloadStr))
-		}
-		if errSet := doc.SetRawBytes(schemaPath, []byte(cleanedSchema)); errSet != nil {
-			log.Debugf("antigravity: failed to write cleaned schema at %s: %v", schemaPath, errSet)
-			continue
-		}
-		changed = true
-	}
-	if !changed || doc == nil {
-		return payloadStr
-	}
-	return string(doc.Bytes())
-}
-
 // antigravitySchemaWrapperKey nests a schema during cleaning. It is never sent upstream.
 const antigravitySchemaWrapperKey = "schema"
 
@@ -713,12 +683,6 @@ func resolveCustomAntigravityBaseURL(auth *xinugateauth.Auth) string {
 		}
 	}
 	return ""
-}
-
-func geminiToAntigravity(modelName string, payload []byte, projectID string, derivedSessionIDs ...string) []byte {
-	doc := ojson.NewDoc(payload)
-	geminiToAntigravityDoc(doc, modelName, projectID, derivedSessionIDs...)
-	return doc.Bytes()
 }
 
 func geminiToAntigravityDoc(doc *ojson.Doc, modelName string, projectID string, derivedSessionIDs ...string) {

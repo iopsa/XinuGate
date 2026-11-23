@@ -9,12 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/providers/helps"
 	"xinugate/internal/signature"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 // xAI executes these x_search subtools server-side but exposes their trace as
@@ -329,10 +330,6 @@ func (f *xaiInternalXSearchResponseFilter) filterCompletedOutput(eventData []byt
 
 func normalizeXAIInputNamespaceToolCalls(body []byte) []byte {
 	return normalizeXAIInputNamespaceToolCallsWithFold(body, xaiShouldFoldNamespaceTools(body, false))
-}
-
-func normalizeXAIInputNamespaceToolCallsDoc(doc *ojson.Doc) bool {
-	return normalizeXAIInputNamespaceToolCallsWithFoldDoc(doc, xaiShouldFoldNamespaceToolsDoc(doc, false))
 }
 
 func normalizeXAIInputNamespaceToolCallsWithFold(body []byte, shouldFold bool) []byte {
@@ -793,10 +790,6 @@ func sanitizeXAIInputEncryptedContent(body []byte) []byte {
 	return sanitizeXAIInputEncryptedContentWithOptions(body, false)
 }
 
-func sanitizeXAIInputEncryptedContentDoc(doc *ojson.Doc) bool {
-	return sanitizeXAIInputEncryptedContentWithOptionsDoc(doc, false)
-}
-
 func sanitizeXAIInputEncryptedContentForBaseURL(body []byte, baseURL string) []byte {
 	return sanitizeXAIInputEncryptedContentWithOptions(body, isOpenRouterUpstreamURL(baseURL))
 }
@@ -949,14 +942,6 @@ func normalizeXAIInputReasoningItemsDoc(doc *ojson.Doc) bool {
 		changed = true
 	}
 	return changed
-}
-
-func mergeAdjacentXAIInputReasoningSummaries(body []byte) []byte {
-	doc := ojson.NewDoc(body)
-	if !mergeAdjacentXAIInputReasoningSummariesDoc(doc) {
-		return body
-	}
-	return doc.Bytes()
 }
 
 func mergeAdjacentXAIInputReasoningSummariesDoc(doc *ojson.Doc) bool {
@@ -1144,14 +1129,6 @@ func xaiNormalizeReasoningSummaryDataEvents(eventData []byte) [][]byte {
 	textDone := textDoneDoc.Bytes()
 	partDone := xaiNormalizeReasoningSummaryData(eventData)
 	return [][]byte{textDone, partDone}
-}
-
-func xaiNormalizeReasoningSummaryIndex(eventData []byte) []byte {
-	doc := ojson.NewDoc(eventData)
-	if !xaiNormalizeReasoningSummaryIndexDoc(doc) {
-		return eventData
-	}
-	return doc.Bytes()
 }
 
 func xaiNormalizeReasoningSummaryIndexDoc(doc *ojson.Doc) bool {

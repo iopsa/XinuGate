@@ -16,15 +16,16 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	claudeauth "xinugate/internal/accounts/claude"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
 	"xinugate/internal/registry"
 	"xinugate/internal/util"
 	xinugateauth "xinugate/sdk/xinugate/auth"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/gin-gonic/gin"
 )
@@ -499,32 +500,6 @@ func claudeBillingFingerprintMessageTextDoc(doc *ojson.Doc) string {
 		return messageText
 	}
 	return ""
-}
-
-func claudeCCHFallbackBillingHeader(ctx context.Context, cfg *config.Config, payload []byte, entrypoint string) string {
-	isProbeOrHelper := helps.IsClaudeProbeOrHelperRequest(payload)
-	prevReq, promptID := helps.ExtractClaudeBillingTags(payload)
-	if !isProbeOrHelper {
-		continuityCtx := helps.ClaudeContinuityContextFromContext(ctx)
-		if prevReq == "" && continuityCtx != nil {
-			prevReq = continuityCtx.PreviousRequestID
-		}
-		if promptID == "" && continuityCtx != nil {
-			promptID = continuityCtx.PromptID
-		}
-	}
-	incomingHeaders := resolveIncomingClaudeHeaders(ctx, helps.IncomingHeadersFromContext(ctx))
-	isSubagent := helps.IsClaudeSubagentRequest(incomingHeaders, payload)
-	return generateBillingHeader(
-		true,
-		helps.DefaultClaudeVersion(cfg),
-		claudeBillingFingerprintMessageText(payload),
-		entrypoint,
-		getWorkloadFromContext(ctx),
-		isSubagent,
-		prevReq,
-		promptID,
-	)
 }
 
 func claudeCCHFallbackBillingHeaderDoc(ctx context.Context, cfg *config.Config, doc *ojson.Doc, entrypoint string) string {
@@ -1166,16 +1141,6 @@ func validateClaudeMidSystemMessageModel(payload []byte, confirmedClaudeCode, fi
 	return newClaudeMidSystemMessageModelError(strings.Clone(ojson.GetBytesNoCopy(payload, "model").String()))
 }
 
-func validateClaudeMidSystemMessageModelDoc(doc *ojson.Doc, confirmedClaudeCode, firstPartyAnthropic bool) error {
-	if doc == nil || confirmedClaudeCode || !firstPartyAnthropic {
-		return nil
-	}
-	if !claudeUsesLegacySystemReminderDoc(doc) || !claudeDocHasMidSystemMessage(doc) {
-		return nil
-	}
-	return newClaudeMidSystemMessageModelError(strings.Clone(doc.Get("model").String()))
-}
-
 // validateClaudeCallerSystemBlocks rejects caller system content that cannot keep
 // its operator authority. Verified against api.anthropic.com on 2026-08-03: the
 // top-level system field answers "system.<i>.type: Input should be 'text'" for
@@ -1424,21 +1389,6 @@ func isClaudeSystemDirectiveMessage(message ojson.Result) bool {
 		content.IsArray() && len(content.Array()) == 0
 }
 
-func claudeMidConversationSystemMessagesAtEnd(payload []byte) bool {
-	firstUserIdx := firstClaudeUserMessageIndex(payload)
-	if firstUserIdx < 0 {
-		return false
-	}
-
-	messages := ojson.GetBytesNoCopy(payload, "messages")
-	if !messages.IsArray() {
-		return false
-	}
-	messageBlocks := messages.Array()
-	insertAt := claudeLeadingUserRunEnd(messageBlocks, firstUserIdx)
-	return insertAt == len(messageBlocks) || insertAt > firstUserIdx+1
-}
-
 func claudeMidConversationSystemMessagesAtEndDoc(doc *ojson.Doc) bool {
 	if doc == nil {
 		return false
@@ -1555,57 +1505,6 @@ type claudeCodeSystemPlacementBeforeSnapshot struct {
 	insertAt     int
 }
 
-func captureClaudeCodeSystemPlacementBeforeDoc(doc *ojson.Doc) claudeCodeSystemPlacementBeforeSnapshot {
-	if doc == nil || claudeUsesLegacySystemReminderDoc(doc) {
-		return claudeCodeSystemPlacementBeforeSnapshot{legacy: true}
-	}
-	texts := collectForwardedClaudeSystemPromptBlocks(doc.Get("system"))
-	if len(texts) == 0 {
-		return claudeCodeSystemPlacementBeforeSnapshot{}
-	}
-	beforeMessages := doc.Get("messages").Array()
-	firstUserIdx := firstClaudeUserMessageIndexDoc(doc)
-	if firstUserIdx < 0 {
-		return claudeCodeSystemPlacementBeforeSnapshot{}
-	}
-	insertAt := claudeLeadingUserRunEnd(beforeMessages, firstUserIdx)
-	return claudeCodeSystemPlacementBeforeSnapshot{
-		texts:        texts,
-		messagesLen:  len(beforeMessages),
-		firstUserIdx: firstUserIdx,
-		insertAt:     insertAt,
-	}
-}
-
-func captureClaudeCodeSystemPlacementAfterDoc(before claudeCodeSystemPlacementBeforeSnapshot, afterDoc *ojson.Doc, cloaked bool) claudeCodeSystemPlacementState {
-	if !cloaked || before.legacy || len(before.texts) == 0 || before.firstUserIdx < 0 || afterDoc == nil {
-		return claudeCodeSystemPlacementState{}
-	}
-	wantLen := before.messagesLen + len(before.texts)
-	if wantLen <= 0 || before.insertAt+len(before.texts) > wantLen {
-		return claudeCodeSystemPlacementState{}
-	}
-	var scanner claudeStreamDocScanner
-	scanner.scan(afterDoc, false, false)
-	if !scanner.messagesIsArray || scanner.messagesLen != wantLen {
-		return claudeCodeSystemPlacementState{}
-	}
-	insertedRaw := make([]string, len(before.texts))
-	for rel, text := range before.texts {
-		idx := before.insertAt + rel
-		message := afterDoc.Get("messages." + strconv.Itoa(idx))
-		if message.Get("role").String() != "system" || claudeMessageContentText(message.Get("content")) != text {
-			return claudeCodeSystemPlacementState{}
-		}
-		insertedRaw[rel] = strings.Clone(message.Raw)
-	}
-	return claudeCodeSystemPlacementState{
-		insertAt:    before.insertAt,
-		insertedRaw: insertedRaw,
-		texts:       append([]string(nil), before.texts...),
-	}
-}
-
 // captureClaudeCodeSystemPlacement records CPA's modern-model system placement
 // immediately after cloaking. The message-count increase is part of the proof:
 // insertClaudeMidConversationSystemMessages returns without inserting when the
@@ -1704,28 +1603,6 @@ type claudeCodeFableBeforeSnapshot struct {
 	hasFallbacks bool
 	hasDisplay   bool
 	hasReporting bool
-}
-
-func captureClaudeCodeFableBeforeDoc(doc *ojson.Doc) claudeCodeFableBeforeSnapshot {
-	if doc == nil {
-		return claudeCodeFableBeforeSnapshot{}
-	}
-	return claudeCodeFableBeforeSnapshot{
-		hasFallbacks: doc.Get("fallbacks").Exists(),
-		hasDisplay:   doc.Get("thinking.display").Exists(),
-		hasReporting: hasFableReportingBlockDoc(doc),
-	}
-}
-
-func captureClaudeCodeFableAfterDoc(before claudeCodeFableBeforeSnapshot, afterDoc *ojson.Doc, cloaked bool) claudeCodeFableState {
-	if !cloaked || afterDoc == nil {
-		return claudeCodeFableState{}
-	}
-	return claudeCodeFableState{
-		injectedFallbacks: !before.hasFallbacks && afterDoc.Get("fallbacks").Exists(),
-		injectedDisplay:   !before.hasDisplay && afterDoc.Get("thinking.display").Exists(),
-		injectedReporting: !before.hasReporting && hasFableReportingBlockDoc(afterDoc),
-	}
 }
 
 func hasFableReportingBlock(body []byte) bool {
@@ -2475,14 +2352,6 @@ func isEffectiveConfirmedClaudeCode(detection helps.ClaudeCodeRequestDetection, 
 	return !policy.Cloak && policy.ExplicitNever && detection.ConfirmedShape
 }
 
-func stripClaudeCodeSystemBlocks(payload []byte) []byte {
-	doc := ojson.NewDoc(payload)
-	if !stripClaudeCodeSystemBlocksDoc(doc) {
-		return payload
-	}
-	return doc.Bytes()
-}
-
 func stripClaudeCodeSystemBlocksDoc(doc *ojson.Doc) bool {
 	if doc == nil {
 		return false
@@ -2529,14 +2398,6 @@ func stripClaudeCodeSystemBlocksDoc(doc *ojson.Doc) bool {
 		return true
 	}
 	return changed
-}
-
-func uncloakClaudeCodePayload(payload []byte, confirmedClaudeCode bool) []byte {
-	doc := ojson.NewDoc(payload)
-	if !uncloakClaudeCodePayloadDoc(doc, confirmedClaudeCode) {
-		return payload
-	}
-	return doc.Bytes()
 }
 
 func uncloakClaudeCodePayloadDoc(doc *ojson.Doc, confirmedClaudeCode bool) bool {
@@ -4401,21 +4262,6 @@ func injectClaudeFinalSystemCacheControlDoc(doc *ojson.Doc, messageIndex int, te
 		return false
 	}
 	return true
-}
-
-func messageContentHasCacheControl(content ojson.Result) bool {
-	if content.IsArray() {
-		found := false
-		content.ForEach(func(_, item ojson.Result) bool {
-			if isValidClaudeCacheControl(item.Get("cache_control")) {
-				found = true
-				return false
-			}
-			return true
-		})
-		return found
-	}
-	return false
 }
 
 // injectToolsCacheControl adds cache_control to the last non-deferred tool in the tools array.

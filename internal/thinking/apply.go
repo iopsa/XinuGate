@@ -5,10 +5,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/registry"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 type pluginProviderApplier struct {
@@ -832,12 +833,6 @@ func reasoningEffortFromConfig(config ThinkingConfig) string {
 	}
 }
 
-func extractClaudeConfig(body []byte) ThinkingConfig {
-	return extractClaudeConfigFromGetter(func(path string) ojson.Result {
-		return ojson.GetBytesNoCopy(body, path)
-	})
-}
-
 func extractClaudeConfigFromGetter(get func(string) ojson.Result) ThinkingConfig {
 	thinkingType := get("thinking.type").String()
 	if thinkingType == "disabled" {
@@ -893,12 +888,6 @@ func extractClaudeConfigFromGetter(get func(string) ojson.Result) ThinkingConfig
 	return ThinkingConfig{}
 }
 
-func extractGeminiConfig(body []byte, provider string) ThinkingConfig {
-	return extractGeminiConfigFromGetter(func(path string) ojson.Result {
-		return ojson.GetBytesNoCopy(body, path)
-	}, provider)
-}
-
 func extractGeminiConfigFromGetter(get func(string) ojson.Result, provider string) ThinkingConfig {
 	prefix := "generationConfig.thinkingConfig"
 	if provider == "antigravity" {
@@ -938,12 +927,6 @@ func extractGeminiConfigFromGetter(get func(string) ojson.Result, provider strin
 	}
 
 	return ThinkingConfig{}
-}
-
-func extractInteractionsConfig(body []byte) ThinkingConfig {
-	return extractInteractionsConfigFromGetter(func(path string) ojson.Result {
-		return ojson.GetBytesNoCopy(body, path)
-	})
 }
 
 func extractInteractionsConfigFromGetter(get func(string) ojson.Result) ThinkingConfig {
@@ -1011,12 +994,6 @@ func extractOpenAIConfigFromGetter(get func(string) ojson.Result) ThinkingConfig
 		return ThinkingConfig{Mode: ModeLevel, Level: ThinkingLevel(value)}
 	}
 	return ThinkingConfig{}
-}
-
-func extractKimiConfig(body []byte) ThinkingConfig {
-	return extractKimiConfigFromGetter(func(path string) ojson.Result {
-		return ojson.GetBytesNoCopy(body, path)
-	})
 }
 
 func extractKimiConfigFromGetter(get func(string) ojson.Result) ThinkingConfig {

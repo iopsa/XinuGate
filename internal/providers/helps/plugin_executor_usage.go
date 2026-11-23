@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	"xinugate/internal/util"
 	"xinugate/sdk/xinugate/usage"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ParsePluginExecutorResponseUsage extracts token usage from a non-streaming plugin executor response.
@@ -130,21 +131,6 @@ func parseClaudePayloadUsage(payload []byte) usage.Detail {
 	detail := parseClaudeUsageNode(usageNode)
 	applyClaudeContentBlocksUsage(&detail, root.Get("content"))
 	return detail
-}
-
-func parseClaudeStreamLine(line []byte) (usage.Detail, bool) {
-	payload := ExtractStreamJSONPayload(line)
-	if len(payload) == 0 || !ojson.ValidBytes(payload) {
-		return usage.Detail{}, false
-	}
-	usageNode := ojson.GetBytesNoCopy(payload, "usage")
-	if !usageNode.Exists() {
-		usageNode = ojson.GetBytesNoCopy(payload, "message.usage")
-	}
-	if !usageNode.Exists() {
-		return usage.Detail{}, false
-	}
-	return parseClaudeUsageNode(usageNode), true
 }
 
 // ObserveMergedStreamUsage updates buffer with merged usage details.

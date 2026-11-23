@@ -12,14 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
-	"golang.org/x/sync/singleflight"
 	"xinugate/internal/config"
 	homekv "xinugate/internal/home"
 	"xinugate/internal/providers/helps"
 	xinugateauth "xinugate/sdk/xinugate/auth"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
+	"golang.org/x/sync/singleflight"
 )
 
 type antigravity429Category string
@@ -743,15 +744,6 @@ func antigravityCoolingDisabled(auth *xinugateauth.Auth, cfg *config.Config) boo
 	return xinugateauth.QuotaCooldownDisabledForAuthWithConfig(auth, cfg)
 }
 
-func antigravityIsInShortCooldown(auth *xinugateauth.Auth, modelName string, now time.Time) (bool, time.Duration) {
-	inCooldown, remaining, errCooldown := antigravityIsInShortCooldownRequired(context.Background(), auth, modelName, now)
-	if errCooldown != nil {
-		log.Errorf("antigravity executor: home kv cooldown read error: %v", errCooldown)
-		return false, 0
-	}
-	return inCooldown, remaining
-}
-
 func antigravityIsInShortCooldownRequired(ctx context.Context, auth *xinugateauth.Auth, modelName string, now time.Time) (bool, time.Duration, error) {
 	if antigravityCoolingDisabled(auth, nil) {
 		return false, 0, nil
@@ -802,12 +794,6 @@ func antigravityIsInShortCooldownRequired(ctx context.Context, auth *xinugateaut
 		return false, 0, nil
 	}
 	return true, remaining, nil
-}
-
-func markAntigravityShortCooldown(auth *xinugateauth.Auth, modelName string, now time.Time, duration time.Duration) {
-	if errMark := markAntigravityShortCooldownRequired(context.Background(), auth, modelName, now, duration); errMark != nil {
-		log.Errorf("antigravity executor: home kv cooldown write error: %v", errMark)
-	}
 }
 
 func markAntigravityShortCooldownRequired(ctx context.Context, auth *xinugateauth.Auth, modelName string, now time.Time, duration time.Duration) error {

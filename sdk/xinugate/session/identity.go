@@ -8,12 +8,13 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/MoeForge/moego/regexp"
 	"xinugate/internal/util"
 	sdktranslator "xinugate/sdk/translator"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/MoeForge/moego/regexp"
 )
 
 const (
@@ -866,15 +867,6 @@ func firstNormalizedMetadataID(key string, metadataSets ...map[string]any) strin
 		}
 		if normalized := NormalizeExplicitID(raw); normalized != "" {
 			return normalized
-		}
-	}
-	return ""
-}
-
-func firstMetadataString(key string, metadataSets ...map[string]any) string {
-	for _, metadata := range metadataSets {
-		if value := metadataString(metadata, key); value != "" {
-			return value
 		}
 	}
 	return ""

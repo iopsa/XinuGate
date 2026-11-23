@@ -9,10 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	"github.com/google/uuid"
-	log "github.com/sirupsen/logrus"
 	xaiauth "xinugate/internal/accounts/xai"
 	"xinugate/internal/misc"
 	"xinugate/internal/providers/helps"
@@ -22,6 +18,11 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	"github.com/google/uuid"
+	log "github.com/sirupsen/logrus"
 )
 
 type xaiPreparedRequest struct {
@@ -494,13 +495,6 @@ func xaiBytesMayContainImageRef(b []byte) bool {
 		bytes.Contains(b, []byte(`"images"`)) ||
 		bytes.Contains(b, []byte(`"reference_images"`)) ||
 		bytes.Contains(b, []byte(`\u`))
-}
-
-func xaiStringMayContainImageRef(s string) bool {
-	return strings.Contains(s, `"image"`) ||
-		strings.Contains(s, `"images"`) ||
-		strings.Contains(s, `"reference_images"`) ||
-		strings.Contains(s, `\u`)
 }
 
 const (
@@ -1189,14 +1183,6 @@ func xaiMetadataString(meta map[string]any, key string) string {
 	}
 }
 
-func preserveXAIResponsesOutputControls(body, source []byte, from sdktranslator.Format) []byte {
-	doc := ojson.NewDoc(body)
-	if !preserveXAIResponsesOutputControlsDoc(doc, source, from) {
-		return body
-	}
-	return doc.Bytes()
-}
-
 func preserveXAIResponsesOutputControlsDoc(doc *ojson.Doc, source []byte, from sdktranslator.Format) bool {
 	if doc == nil {
 		return false
@@ -1699,14 +1685,6 @@ func normalizeXAIForcedHostedToolChoiceDoc(doc *ojson.Doc, toolType string) bool
 	return doc.SetRawBytes("tool_choice.tools", helps.JoinRawJSONArray(filtered)) == nil
 }
 
-func xaiKeepOnlyHostedTools(body []byte, toolType string) []byte {
-	doc := ojson.NewDoc(body)
-	if !xaiKeepOnlyHostedToolsDoc(doc, toolType) {
-		return body
-	}
-	return doc.Bytes()
-}
-
 func xaiKeepOnlyHostedToolsDoc(doc *ojson.Doc, toolType string) bool {
 	if doc == nil {
 		return false
@@ -1775,14 +1753,6 @@ func xaiToolChoiceRequiresHostedToolOnlyAnyDoc(doc *ojson.Doc) bool {
 		xaiToolChoiceRequiresHostedToolOnlyDoc(doc, xaiWebSearchToolType)
 }
 
-func xaiSetToolChoiceString(body []byte, value string) []byte {
-	updated, errSet := ojson.SetBytes(body, "tool_choice", value)
-	if errSet != nil {
-		return body
-	}
-	return updated
-}
-
 // pruneXAIOrphanedToolChoice removes tool_choice entries that no longer match
 // any remaining tool after normalizeXAITools filtering. Forced choices that
 // reference a deleted tool are dropped entirely; allowed_tools lists keep only
@@ -1829,14 +1799,6 @@ func pruneXAIOrphanedToolChoiceDoc(doc *ojson.Doc) bool {
 	}
 }
 
-func pruneXAIAllowedToolsChoice(body []byte, available map[xaiToolChoiceKey]struct{}) []byte {
-	doc := ojson.NewDoc(body)
-	if !pruneXAIAllowedToolsChoiceDoc(doc, available) {
-		return body
-	}
-	return doc.Bytes()
-}
-
 func pruneXAIAllowedToolsChoiceDoc(doc *ojson.Doc, available map[xaiToolChoiceKey]struct{}) bool {
 	if doc == nil {
 		return false
@@ -1870,10 +1832,6 @@ func pruneXAIAllowedToolsChoiceDoc(doc *ojson.Doc, available map[xaiToolChoiceKe
 type xaiToolChoiceKey struct {
 	toolType string
 	name     string
-}
-
-func collectXAIAvailableToolChoiceKeys(body []byte) map[xaiToolChoiceKey]struct{} {
-	return collectXAIAvailableToolChoiceKeysResults(ojson.GetBytesNoCopy(body, "tools"), ojson.GetBytesNoCopy(body, "input"))
 }
 
 func collectXAIAvailableToolChoiceKeysDoc(doc *ojson.Doc) map[xaiToolChoiceKey]struct{} {
@@ -1975,10 +1933,6 @@ func xaiCountFlattenedToolsWithSeen(tools ojson.Result, seenFunctionNames map[st
 	return count
 }
 
-func xaiCountFlattenedTools(tools ojson.Result) int {
-	return xaiCountFlattenedToolsWithSeen(tools, make(map[string]struct{}))
-}
-
 func xaiTotalFlattenedToolsCount(body []byte, willInjectXSearch bool) int {
 	seenFunctionNames := make(map[string]struct{})
 	count := xaiCountFlattenedToolsWithSeen(ojson.GetBytesNoCopy(body, "tools"), seenFunctionNames)
@@ -2022,10 +1976,6 @@ func xaiShouldFoldNamespaceTools(body []byte, willInjectXSearch bool) bool {
 
 func xaiShouldFoldNamespaceToolsDoc(doc *ojson.Doc, willInjectXSearch bool) bool {
 	return xaiTotalFlattenedToolsCountDoc(doc, willInjectXSearch) > xaiMaxTools
-}
-
-func collectXAINamespaceDeclarationsByName(body []byte) map[string][]ojson.Result {
-	return collectXAINamespaceDeclarationsByNameResults(ojson.GetBytesNoCopy(body, "tools"), ojson.GetBytesNoCopy(body, "input"))
 }
 
 func collectXAINamespaceDeclarationsByNameDoc(doc *ojson.Doc) map[string][]ojson.Result {
@@ -2192,10 +2142,6 @@ func normalizeXAITools(body []byte) []byte {
 	return normalizeXAIToolsWithFold(body, xaiShouldFoldNamespaceTools(body, false))
 }
 
-func normalizeXAIToolsDoc(doc *ojson.Doc) bool {
-	return normalizeXAIToolsWithFoldDoc(doc, xaiShouldFoldNamespaceToolsDoc(doc, false))
-}
-
 func normalizeXAIToolsWithFold(body []byte, shouldFold bool) []byte {
 	if !ojson.ValidBytes(body) {
 		return body
@@ -2259,10 +2205,6 @@ func normalizeXAIToolsWithFoldDoc(doc *ojson.Doc, shouldFold bool) bool {
 		}
 	}
 	return true
-}
-
-func xaiHasFunctionToolNamed(body []byte, name string) bool {
-	return xaiHasFunctionToolNamedResults(ojson.GetBytesNoCopy(body, "tools"), ojson.GetBytesNoCopy(body, "input"), name)
 }
 
 func xaiHasFunctionToolNamedDoc(doc *ojson.Doc, name string) bool {
@@ -2447,10 +2389,6 @@ func promoteXAIAdditionalToolsDoc(doc *ojson.Doc) bool {
 	return true
 }
 
-func normalizeXAIToolArray(tools ojson.Result, keepImageGeneration, shouldFold bool) ([]byte, bool, bool) {
-	return normalizeXAIToolArrayWithNamespaces(tools, keepImageGeneration, shouldFold, nil)
-}
-
 func normalizeXAIToolArrayWithNamespaces(tools ojson.Result, keepImageGeneration, shouldFold bool, namespaceDecls map[string][]ojson.Result) ([]byte, bool, bool) {
 	toolItems := tools.Array()
 	filtered := make([][]byte, 0, len(toolItems))
@@ -2568,10 +2506,6 @@ func normalizeXAIToolChoiceForToolsDoc(doc *ojson.Doc) bool {
 // Responses namespace field on tool choices.
 func normalizeXAINamespaceToolChoice(body []byte) []byte {
 	return normalizeXAINamespaceToolChoiceWithFold(body, xaiShouldFoldNamespaceTools(body, false))
-}
-
-func normalizeXAINamespaceToolChoiceDoc(doc *ojson.Doc) bool {
-	return normalizeXAINamespaceToolChoiceWithFoldDoc(doc, xaiShouldFoldNamespaceToolsDoc(doc, false))
 }
 
 func normalizeXAINamespaceToolChoiceWithFold(body []byte, shouldFold bool) []byte {

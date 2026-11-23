@@ -12,11 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/yaml.v3"
 	"xinugate/internal/config"
 	"xinugate/internal/util"
 	sdkconfig "xinugate/sdk/config"
 	sdkpluginstore "xinugate/sdk/pluginstore"
+
+	"gopkg.in/yaml.v3"
 )
 
 type Platform struct {
@@ -476,17 +477,6 @@ func deletePluginArtifact(ctx context.Context, root string, id string, pluginRun
 		}
 	}
 	return paths[0], deleted, nil
-}
-
-func currentPluginFilePath(root string, id string) (string, error) {
-	paths, errPaths := pluginFilePaths(root, id)
-	if errPaths != nil {
-		return "", errPaths
-	}
-	if len(paths) == 0 {
-		return "", nil
-	}
-	return paths[0], nil
 }
 
 func pluginFilePaths(root string, id string) ([]string, error) {

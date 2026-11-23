@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
 )
 
 type StreamState struct {
@@ -1648,41 +1649,6 @@ func appendInteractionsContentList(ctx *geminiInteractionsInputContext, role str
 	}
 }
 
-func appendInteractionsStepContent(items *[][]byte, role string, item ojson.Result, thought bool) {
-	content := item.Get("content")
-	if !content.Exists() {
-		return
-	}
-	partItems := make([][]byte, 0, 4)
-	if content.IsArray() {
-		content.ForEach(func(_, part ojson.Result) bool {
-			if partJSON := interactionsContentPartToGeminiPart(part, thought); len(partJSON) > 0 {
-				partItems = append(partItems, partJSON)
-			}
-			return true
-		})
-	} else if content.IsObject() {
-		if partJSON := interactionsContentPartToGeminiPart(content, thought); len(partJSON) > 0 {
-			partItems = append(partItems, partJSON)
-		}
-	} else if content.Type == ojson.String {
-		partItems = append(partItems, geminiTextPartJSON(content.String(), thought))
-	}
-	if len(partItems) > 0 {
-		*items = append(*items, interactionsGeminiContent(role, partItems))
-	}
-}
-
-func appendInteractionsFunctionCall(items *[][]byte, item ojson.Result) {
-	part := buildGeminiFunctionCallPart(item)
-	*items = append(*items, interactionsGeminiContent("model", [][]byte{part}))
-}
-
-func appendInteractionsFunctionResult(items *[][]byte, item ojson.Result) {
-	part := buildGeminiFunctionResultPart(item)
-	*items = append(*items, interactionsGeminiContent("user", [][]byte{part}))
-}
-
 func appendGeminiTextContent(items *[][]byte, role, text string) {
 	*items = append(*items, interactionsGeminiContent(role, [][]byte{geminiTextPartJSON(text, false)}))
 }
@@ -2044,17 +2010,4 @@ func setInteractionsResultFromGeminiFunctionResponse(doc *ojson.Doc, path string
 	if response.Exists() {
 		_ = doc.SetRaw(path, response.Raw)
 	}
-}
-
-func geminiPartToInteractionsStep(part ojson.Result) []byte {
-	steps := geminiPartToInteractionsSteps(part)
-	if len(steps) == 0 {
-		return nil
-	}
-	for _, s := range steps {
-		if ojson.GetBytesNoCopy(s, "type").String() == "function_call" {
-			return s
-		}
-	}
-	return steps[0]
 }

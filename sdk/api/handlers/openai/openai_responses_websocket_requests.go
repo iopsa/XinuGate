@@ -7,11 +7,12 @@ import (
 	"slices"
 	"strings"
 
+	"xinugate/internal/interfaces"
+	"xinugate/internal/util"
+
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
 	log "github.com/sirupsen/logrus"
-	"xinugate/internal/interfaces"
-	"xinugate/internal/util"
 )
 
 func normalizeResponsesWebsocketRequest(rawJSON []byte, lastRequest []byte, lastResponseOutput []byte) ([]byte, []byte, *interfaces.ErrorMessage) {
@@ -766,22 +767,6 @@ func marshalResponsesWebsocketInputItems(items []responsesWebsocketInputItem) (s
 		return "", errMarshal
 	}
 	return string(out), nil
-}
-
-func dedupeResponsesWebsocketFunctionCalls(items []responsesWebsocketInputItem) []responsesWebsocketInputItem {
-	seenCallIDs := make(map[string]struct{}, len(items))
-	filtered := items[:0]
-	for _, item := range items {
-		if isResponsesToolCallType(item.itemType) && item.callID != "" {
-			if _, ok := seenCallIDs[item.callID]; ok {
-				continue
-			}
-			seenCallIDs[item.callID] = struct{}{}
-		}
-		filtered = append(filtered, item)
-	}
-	clear(items[len(filtered):])
-	return filtered
 }
 
 func dedupeResponsesWebsocketInputItems(items []responsesWebsocketInputItem) []responsesWebsocketInputItem {

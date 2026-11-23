@@ -15,9 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/cache"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
@@ -29,6 +26,10 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -574,13 +575,6 @@ func ensureAntigravityGeminiTrailingUserContent(modelName string, payload []byte
 		return payload
 	}
 	return helps.EnsureGeminiTrailingUserContent(payload, "request.contents")
-}
-
-func ensureAntigravityGeminiTrailingUserContentDoc(modelName string, doc *ojson.Doc) bool {
-	if doc == nil || strings.Contains(strings.ToLower(modelName), "claude") {
-		return false
-	}
-	return helps.EnsureGeminiTrailingUserContentDoc(doc, "request.contents")
 }
 
 // ensureAntigravityGeminiBoundaryUserContent normalizes both leading and trailing

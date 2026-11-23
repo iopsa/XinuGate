@@ -15,14 +15,15 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 
-	"github.com/MoeForge/moego/ojson"
-	"github.com/gin-gonic/gin"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/clienterror"
 	internalconfig "xinugate/internal/config"
 	"xinugate/internal/interfaces"
 	"xinugate/internal/registry"
 	"xinugate/sdk/api/handlers"
+
+	"github.com/MoeForge/moego/ojson"
+	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -544,12 +545,6 @@ func appendXAIImagesEditRefsDoc(doc *ojson.Doc, images []string) {
 	for _, img := range trimmedImages {
 		_ = doc.SetRawBytes("images.-1", xaiImagesRef(img))
 	}
-}
-
-func appendXAIImagesEditRefs(req []byte, images []string) []byte {
-	doc := ojson.NewDoc(req)
-	appendXAIImagesEditRefsDoc(doc, images)
-	return doc.Bytes()
 }
 
 func buildXAIImagesEditRequest(model string, prompt string, images []string, responseFormat string, aspectRatio string, resolution string, quality string, n int64) []byte {

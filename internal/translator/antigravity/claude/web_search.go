@@ -5,9 +5,10 @@ import (
 	"strings"
 	"time"
 
+	"xinugate/internal/registry"
+
 	"github.com/MoeForge/moego/json"
 	"github.com/MoeForge/moego/ojson"
-	"xinugate/internal/registry"
 )
 
 type webSearchGroundingSupport struct {
@@ -235,25 +236,6 @@ func antigravityTextContent(root ojson.Result) string {
 		}
 	}
 	return textBuilder.String()
-}
-
-func antigravityUsageTokens(root ojson.Result) (int64, int64) {
-	usage := root.Get("response.usageMetadata")
-	if !usage.Exists() {
-		usage = root.Get("usageMetadata")
-	}
-	inputTokens := usage.Get("promptTokenCount").Int()
-	outputTokens := usage.Get("candidatesTokenCount").Int() + usage.Get("thoughtsTokenCount").Int()
-	if outputTokens == 0 {
-		totalTokens := usage.Get("totalTokenCount").Int()
-		if totalTokens > 0 {
-			outputTokens = totalTokens - inputTokens
-			if outputTokens < 0 {
-				outputTokens = 0
-			}
-		}
-	}
-	return inputTokens, outputTokens
 }
 
 func webSearchQueryFromGrounding(groundingMetadata ojson.Result) string {

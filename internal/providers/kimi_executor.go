@@ -13,8 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	kimiauth "xinugate/internal/accounts/kimi"
 	"xinugate/internal/buildinfo"
 	"xinugate/internal/config"
@@ -24,6 +22,9 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 const kimiReasoningUnavailable = "[reasoning unavailable]"
@@ -1405,14 +1406,6 @@ func normalizeKimiToolsDoc(doc *ojson.Doc) bool {
 		}
 	}
 	return changed
-}
-
-func normalizeKimiToolList(body []byte, arrayKey string, isTools bool) []byte {
-	doc := ojson.NewDoc(body)
-	if !normalizeKimiToolListDoc(doc, arrayKey, isTools) {
-		return body
-	}
-	return doc.Bytes()
 }
 
 func normalizeKimiToolListDoc(doc *ojson.Doc, arrayKey string, isTools bool) bool {

@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 type openAIToInteractionsStreamState struct {
@@ -293,10 +294,6 @@ func appendInteractionsDone(out [][]byte, st *openAIToInteractionsStreamState) [
 	out = append(out, translatorcommon.SSEEventData("done", []byte("[DONE]")))
 	st.Done = true
 	return out
-}
-
-func isOpenAIStreamDone(rawJSON []byte) bool {
-	return bytes.Equal(bytes.TrimSpace(openAIChatSSEPayload(rawJSON)), []byte("[DONE]"))
 }
 
 func openAIChatSSEPayload(rawJSON []byte) []byte {

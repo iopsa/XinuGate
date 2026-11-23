@@ -14,8 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/clienterror"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
@@ -26,6 +24,9 @@ import (
 	sdktranslator "xinugate/sdk/translator"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 const (
@@ -1242,10 +1243,6 @@ func isNativeInteractionsAuth(auth *xinugateauth.Auth) bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(auth.Provider), "gemini-interactions")
-}
-
-func applyGeminiInteractionsThinking(body []byte, req xinugateexecutor.Request, opts xinugateexecutor.Options) ([]byte, error) {
-	return helps.ApplyGeminiInteractionsThinking(body, req, opts)
 }
 
 func applyGeminiInteractionsThinkingDoc(doc *ojson.Doc, req xinugateexecutor.Request, opts xinugateexecutor.Options) error {

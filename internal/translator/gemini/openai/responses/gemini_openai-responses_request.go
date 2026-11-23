@@ -8,12 +8,13 @@ import (
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
 
-	"github.com/MoeForge/moego/ojson"
 	"xinugate/internal/misc"
 	sigcompat "xinugate/internal/signature"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/translator/gemini/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 const geminiResponsesThoughtSignature = "skip_thought_signature_validator"
@@ -623,30 +624,6 @@ func shouldStripTrailingOpenAIResponsesModelPrefill(lastContent ojson.Result) bo
 		}
 	}
 	return true
-}
-
-func isTrailingOpenAIResponsesAssistantPrefill(items []ojson.Result, assistantIndex int) bool {
-	if assistantIndex < 0 || assistantIndex >= len(items) {
-		return false
-	}
-	for j := assistantIndex + 1; j < len(items); j++ {
-		itemType := items[j].Get("type").String()
-		itemRole := items[j].Get("role").String()
-		if itemType == "" && itemRole != "" {
-			itemType = "message"
-		}
-		switch itemType {
-		case "reasoning", "function_call", "custom_tool_call", "function_call_output", "custom_tool_call_output":
-			return false
-		case "message":
-			if strings.EqualFold(itemRole, "system") || strings.EqualFold(itemRole, "developer") {
-				continue
-			}
-			return false
-		}
-	}
-	_, ok := openAIResponsesAssistantVisibleText(items[assistantIndex])
-	return ok
 }
 
 func openAIResponsesAssistantVisibleText(item ojson.Result) (string, bool) {

@@ -84,7 +84,7 @@ try {
     if (-not $expected) { throw "No SHA-256 entry for $asset in SHA256SUMS.txt" }
     if ($expected -notmatch '^[0-9a-f]{64}$') { throw "Invalid SHA-256 entry for $asset" }
     $actual = (Get-FileHash -Algorithm SHA256 -Path $assetPath).Hash.ToLowerInvariant()
-    if ($actual -ne $expected) { throw "SHA-256 mismatch for $asset: expected $expected, got $actual" }
+    if ($actual -ne $expected) { throw "SHA-256 mismatch for ${asset}: expected $expected, got $actual" }
     Write-Host "SHA-256 verified for $asset"
 
     $binDir = Join-Path $env:LOCALAPPDATA 'Programs\xinugate'

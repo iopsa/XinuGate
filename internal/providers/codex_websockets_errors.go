@@ -7,10 +7,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/config"
 	"xinugate/internal/providers/helps"
+
+	"github.com/MoeForge/moego/ojson"
+	log "github.com/sirupsen/logrus"
 )
 
 type statusErrWithHeaders struct {
@@ -307,11 +308,6 @@ func recordAPIWebsocketHandshake(ctx context.Context, cfg *config.Config, resp *
 	}
 	helps.RecordAPIWebsocketHandshake(ctx, cfg, resp.StatusCode, resp.Header.Clone())
 	closeHTTPResponseBody(resp, "codex websockets executor: close handshake response body error")
-}
-
-func websocketHandshakeBody(resp *http.Response) []byte {
-	body, _ := websocketHandshakeBodyWithReadErr(resp)
-	return body
 }
 
 func websocketHandshakeBodyWithReadErr(resp *http.Response) ([]byte, error) {

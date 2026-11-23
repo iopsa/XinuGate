@@ -255,7 +255,7 @@ func pluginRegistration() registration {
 			Version:          "0.1.0",
 			Author:           "xinu",
 			GitHubRepository: "https://gitea.com/xinu/XinuGate",
-			Logo:             "https://raw.githubusercontent.com/xinu/XinuGate/main/docs/logo.png",
+			Logo:             "https://gitea.com/xinu/XinuGate/raw/branch/main/assets/logo.svg",
 			ConfigFields:     []pluginapi.ConfigField{},
 		},
 		Capabilities: registrationCapabilities{

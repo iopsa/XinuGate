@@ -3,9 +3,10 @@ package responses
 import (
 	"strings"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 // ConvertOpenAIResponsesRequestToOpenAIChatCompletions converts OpenAI responses format to OpenAI chat completions format.
@@ -591,10 +592,6 @@ func responsesInputAudioToChatPart(contentItem ojson.Result) ([]byte, bool) {
 		_ = partDoc.Set("input_audio.format", format)
 	}
 	return partDoc.Bytes(), true
-}
-
-func convertResponsesToolChoiceToChatCompletions(toolChoice ojson.Result, inputRawJSON []byte) []byte {
-	return convertResponsesToolChoiceWithIndex(toolChoice, newResponsesToolIndex(util.ParseGJSONBytesNoCopy(inputRawJSON)))
 }
 
 func convertResponsesToolChoiceWithIndex(toolChoice ojson.Result, toolIndex *responsesToolIndex) []byte {

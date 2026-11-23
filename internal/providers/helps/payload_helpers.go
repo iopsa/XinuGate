@@ -7,13 +7,14 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/ojson"
 	"xinugate/internal/config"
 	"xinugate/internal/thinking"
 	"xinugate/internal/util"
 	xinugateauth "xinugate/sdk/xinugate/auth"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/ojson"
 )
 
 var payloadConfigEvaluations atomic.Int64
@@ -691,29 +692,6 @@ func payloadPathMatchesValueDoc(doc *ojson.Doc, path string, value any) bool {
 func payloadPathExistsDoc(doc *ojson.Doc, path string) bool {
 	for _, resolvedPath := range resolvePayloadRulePathsDoc(doc, path) {
 		result := doc.Get(resolvedPath)
-		if result.Exists() && result.Type != ojson.Null {
-			return true
-		}
-	}
-	return false
-}
-
-func payloadPathMatchesValue(payload []byte, path string, value any) bool {
-	for _, resolvedPath := range resolvePayloadRulePaths(payload, path) {
-		result := ojson.GetBytesNoCopy(payload, resolvedPath)
-		if !result.Exists() {
-			continue
-		}
-		if payloadResultEquals(result, value) {
-			return true
-		}
-	}
-	return false
-}
-
-func payloadPathExists(payload []byte, path string) bool {
-	for _, resolvedPath := range resolvePayloadRulePaths(payload, path) {
-		result := ojson.GetBytesNoCopy(payload, resolvedPath)
 		if result.Exists() && result.Type != ojson.Null {
 			return true
 		}

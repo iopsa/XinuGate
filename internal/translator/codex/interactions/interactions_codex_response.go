@@ -8,9 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 type codexToInteractionsStreamState struct {
@@ -142,14 +143,6 @@ func codexStreamPayload(rawJSON []byte) []byte {
 		rawJSON = bytes.TrimSpace(rawJSON[len("data:"):])
 	}
 	return rawJSON
-}
-
-func codexStreamEventType(rawJSON []byte) string {
-	payload := codexStreamPayload(rawJSON)
-	if len(payload) == 0 || bytes.Equal(payload, []byte("[DONE]")) {
-		return ""
-	}
-	return ojson.GetBytesNoCopy(payload, "type").String()
 }
 
 func appendCodexInteractionsCreated(out [][]byte, st *codexToInteractionsStreamState, response ojson.Result) [][]byte {

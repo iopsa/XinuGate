@@ -14,9 +14,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MoeForge/moego/json"
-	"github.com/MoeForge/moego/regexp"
-	"github.com/gorilla/websocket"
 	"xinugate/internal/accounts/codex"
 	"xinugate/internal/clienterror"
 	internalconfig "xinugate/internal/config"
@@ -24,6 +21,10 @@ import (
 	"xinugate/internal/registry"
 	"xinugate/internal/thinking"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
+	"github.com/MoeForge/moego/json"
+	"github.com/MoeForge/moego/regexp"
+	"github.com/gorilla/websocket"
 )
 
 var quotaCooldownDisabled atomic.Bool
@@ -99,10 +100,6 @@ func providerCoolingOverrideForAuth(auth *Auth, cfg *internalconfig.Config) (boo
 		return false, false
 	}
 	return *entry.DisableCooling, true
-}
-
-func nextTransientErrorRetryAfter(now time.Time) time.Time {
-	return recoverableFailureRetryAfterWithHint(now, nil, false)
 }
 
 func recoverableFailureRetryAfter(now time.Time, disableCooling bool) time.Time {

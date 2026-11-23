@@ -7,8 +7,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/MoeForge/moego/json"
-	log "github.com/sirupsen/logrus"
 	"xinugate/internal/clienterror"
 	"xinugate/internal/interfaces"
 	"xinugate/internal/logging"
@@ -16,6 +14,9 @@ import (
 	"xinugate/sdk/pluginabi"
 	"xinugate/sdk/pluginapi"
 	"xinugate/sdk/proxyutil"
+
+	"github.com/MoeForge/moego/json"
+	log "github.com/sirupsen/logrus"
 )
 
 type rpcHostHTTPRequest struct {
@@ -334,11 +335,6 @@ func (h *Host) callHostHTTPStreamClose(ctx context.Context, request []byte) ([]b
 		h.httpStreams.close(hostCallbackPluginIDFromContext(ctx), hostCallbackInstanceFromContext(ctx), req.StreamID)
 	}
 	return marshalRPCResult(rpcEmptyResponse{})
-}
-
-func decodeHostHTTPRequest(raw []byte) (pluginapi.HTTPRequest, error) {
-	httpReq, _, errDecode := decodeHostHTTPRequestWithCallbackID(raw)
-	return httpReq, errDecode
 }
 
 func decodeHostHTTPRequestWithCallbackID(raw []byte) (pluginapi.HTTPRequest, string, error) {

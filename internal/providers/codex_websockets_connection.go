@@ -13,16 +13,16 @@ import (
 	"syscall"
 	"time"
 
+	"xinugate/internal/config"
+	"xinugate/internal/providers/helps"
+	"xinugate/sdk/proxyutil"
+	xinugateauth "xinugate/sdk/xinugate/auth"
+	xinugateexecutor "xinugate/sdk/xinugate/executor"
+
 	"github.com/MoeForge/moego/ojson"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
 	"golang.org/x/net/proxy"
-	"xinugate/internal/config"
-	"xinugate/internal/providers/helps"
-	"xinugate/internal/util"
-	"xinugate/sdk/proxyutil"
-	xinugateauth "xinugate/sdk/xinugate/auth"
-	xinugateexecutor "xinugate/sdk/xinugate/executor"
 )
 
 const (
@@ -165,14 +165,6 @@ func codexWebsocketTurnEventID(err error, payload []byte) error {
 	withID := *turnErr
 	withID.EventID = strings.Clone(ojson.GetBytesNoCopy(payload, "event_id").String())
 	return &withID
-}
-
-func normalizeCodexWebsocketParallelToolCalls(body []byte, headers http.Header) []byte {
-	if !util.IsCodexResponsesLiteRequest(body, headers) {
-		return body
-	}
-	body = helps.SetBoolIfDifferent(body, "parallel_tool_calls", false)
-	return body
 }
 
 func normalizeCodexWebsocketParallelToolCallsDoc(doc *ojson.Doc, headers http.Header) bool {

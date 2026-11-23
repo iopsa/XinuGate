@@ -11,7 +11,6 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strings"
 
 	log "github.com/sirupsen/logrus"
@@ -403,48 +402,6 @@ type pluginFileInfo struct {
 	ID      string
 	Path    string
 	Version string
-}
-
-func discoverCurrentPluginFiles(root string) ([]pluginFileInfo, error) {
-	root = strings.TrimSpace(root)
-	if root == "" {
-		root = "plugins"
-	}
-	candidates := pluginCandidateDirs(root, runtime.GOOS, runtime.GOARCH)
-	extension := pluginExtension(runtime.GOOS)
-	selected := make([]pluginFileInfo, 0)
-	seen := make(map[string]struct{})
-	for _, dir := range candidates {
-		entries, errReadDir := os.ReadDir(dir)
-		if errReadDir != nil {
-			if os.IsNotExist(errReadDir) {
-				continue
-			}
-			return nil, errReadDir
-		}
-		files := make([]string, 0, len(entries))
-		for _, entry := range entries {
-			if entry == nil || !entry.Type().IsRegular() {
-				continue
-			}
-			if strings.HasSuffix(strings.ToLower(entry.Name()), extension) {
-				files = append(files, filepath.Join(dir, entry.Name()))
-			}
-		}
-		sort.Strings(files)
-		for _, path := range files {
-			file, okFile := pluginFileInfoFromPath(path, extension)
-			if !okFile {
-				continue
-			}
-			if _, exists := seen[file.ID]; exists {
-				continue
-			}
-			seen[file.ID] = struct{}{}
-			selected = append(selected, file)
-		}
-	}
-	return selected, nil
 }
 
 func pluginCandidateDirs(root string, goos string, goarch string) []string {

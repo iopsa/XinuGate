@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MoeForge/moego/ojson"
 	translatorcommon "xinugate/internal/translator/common"
 	"xinugate/internal/util"
+
+	"github.com/MoeForge/moego/ojson"
 )
 
 type antigravityToInteractionsStreamState struct {
@@ -439,19 +440,6 @@ func antigravityThoughtStepJSON(sig, text string) []byte {
 		translatorcommon.SetRawArrayItemsDoc(stepDoc, "content", [][]byte{item})
 	}
 	return stepDoc.Bytes()
-}
-
-func antigravityPartToInteractionsStep(part ojson.Result) []byte {
-	steps := antigravityPartToInteractionsSteps(part)
-	if len(steps) == 0 {
-		return nil
-	}
-	for _, s := range steps {
-		if ojson.GetBytesNoCopy(s, "type").String() == "function_call" {
-			return s
-		}
-	}
-	return steps[0]
 }
 
 func antigravityInlineDataToInteractionsStep(inline ojson.Result) []byte {
