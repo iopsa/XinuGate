@@ -2,7 +2,7 @@
 
 ![XinuGate dashboard preview](assets/dashboard.png)
 
-*Dashboard preview (illustration of the Web UI).*
+*XinuGate dashboard (live Web UI).*
 
 ## Why XinuGate?
 
