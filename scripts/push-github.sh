@@ -35,7 +35,7 @@ git -c "http.extraHeader=$AUTH" push origin ":refs/tags/v0.2.0"
 git -c "http.extraHeader=$AUTH" push origin "$tagobj:refs/tags/v0.2.0"
 
 # Recreate the release if deleting the tag removed it.
-if ! GH_TOKEN="$TOKEN" gh release view v0.2.0 --repo iopsa/XinuGate >/dev/null 2>&1; then
+if ! GH_TOKEN="$TOKEN" gh api repos/iopsa/XinuGate/releases/tags/v0.2.0 >/dev/null 2>&1; then
   dir="${RELEASE_DIR:-/home/xinugate-release-v020}"
   if [[ -d "$dir" ]]; then
     GH_TOKEN="$TOKEN" gh release create v0.2.0 --repo iopsa/XinuGate --title "XinuGate v0.2.0" \
