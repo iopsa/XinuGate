@@ -16,7 +16,7 @@ import (
 )
 
 func TestV8ExampleLoadsAndRoundTrips(t *testing.T) {
-	example, err := os.ReadFile(filepath.Join("..", "..", "config.legacy.example.yaml"))
+	example, err := os.ReadFile(filepath.Join("..", "..", "config", "config.legacy.example.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -999,7 +999,7 @@ func TestV8SecretHashResolvesReferences(t *testing.T) {
 }
 
 func TestV8ExampleDocumentsSessionAffinityCompactionGuidance(t *testing.T) {
-	example, errRead := os.ReadFile(filepath.Join("..", "..", "config.legacy.example.yaml"))
+	example, errRead := os.ReadFile(filepath.Join("..", "..", "config", "config.legacy.example.yaml"))
 	if errRead != nil {
 		t.Fatal(errRead)
 	}

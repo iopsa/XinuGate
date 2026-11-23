@@ -4,6 +4,7 @@
 # with version information dynamically injected at build time.
 
 # Stop script execution on any error
+Set-Location $PSScriptRoot
 $ErrorActionPreference = "Stop"
 
 # --- Step 1: Choose Environment ---

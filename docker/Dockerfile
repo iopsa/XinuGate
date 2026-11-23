@@ -24,7 +24,7 @@ RUN mkdir /xinugate
 
 COPY --from=builder /app/xinugate /xinugate/xinugate
 
-COPY config.legacy.example.yaml /xinugate/config.legacy.example.yaml
+COPY config/config.legacy.example.yaml /xinugate/config.legacy.example.yaml
 
 WORKDIR /xinugate
 

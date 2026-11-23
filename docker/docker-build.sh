@@ -6,10 +6,11 @@
 # with version information dynamically injected at build time.
 
 set -euo pipefail
+cd "$(dirname "$0")"
 
 if [[ "${1:-}" != "" ]]; then
   echo "Error: unknown option '${1}'."
-  echo "Usage: ./docker-build.sh"
+  echo "Usage: ./docker/docker-build.sh"
   exit 1
 fi
 

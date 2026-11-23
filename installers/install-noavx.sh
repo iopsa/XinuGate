@@ -10,7 +10,7 @@ fi
 
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
-URL="https://gitea.com/xinu/XinuGate/raw/branch/main/install.sh"
+URL="https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh"
 if command -v curl >/dev/null 2>&1; then
   curl -fsSL --retry 3 "$URL" -o "${WORK_DIR}/install.sh"
 elif command -v wget >/dev/null 2>&1; then

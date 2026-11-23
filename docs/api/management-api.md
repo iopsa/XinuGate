@@ -1,7 +1,7 @@
 # v8 Management API
 
 The base path is `/v8/management`. Configuration endpoints follow the structure in
-[config.legacy.example.yaml](../config.legacy.example.yaml); operational endpoints are grouped
+[config.legacy.example.yaml](../../config/config.legacy.example.yaml); operational endpoints are grouped
 by function. The existing `/v0/management` API remains supported. Its reference is
 available in the [management API guide](https://help.router-for.me/management/api).
 

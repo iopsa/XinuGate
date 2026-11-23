@@ -5,7 +5,7 @@
 # installs it locally and prints the first-run setup steps. This script never
 # starts a service or generates credentials by itself.
 #
-#   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/install.sh | bash
+#   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | bash
 #
 # Environment overrides:
 #   VERSION=v0.2.0     Pin a release (default: latest Gitea release)

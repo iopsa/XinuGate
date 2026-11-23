@@ -3,11 +3,11 @@
 .github
 
 # Docker and CI/CD related files
-docker-compose.yml
+docker/docker-compose.yml
 .dockerignore
 .gitignore
 .goreleaser.yml
-Dockerfile
+docker/Dockerfile
 
 # Documentation and license
 docs

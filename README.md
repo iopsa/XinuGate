@@ -27,7 +27,7 @@ XinuGate receives a standard request, picks an available credential, translates 
 1. Install with one command (Linux/macOS):
 
    ```bash
-   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/install.sh | sh
+   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | sh
    ```
 
 2. Open `http://localhost:20128/` and sign in with the password from the installer (or the `INITIAL_PASSWORD` you set). Go to **AI Providers** and connect a free provider using OAuth or an API key.
@@ -41,14 +41,14 @@ Binary downloads and checksums are on the [v0.2.0 release page](https://gitea.co
 ### Linux
 
 ```bash
-curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/install.sh | sh
+curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | sh
 xinugate status
 ```
 
 ### macOS
 
 ```bash
-curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/install.sh | sh
+curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | sh
 xinugate status
 ```
 
@@ -57,7 +57,7 @@ xinugate status
 Run in PowerShell:
 
 ```powershell
-irm https://gitea.com/xinu/XinuGate/raw/branch/main/install.ps1 | iex
+irm https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.ps1 | iex
 xinugate status
 ```
 
@@ -66,7 +66,7 @@ xinugate status
 Use the static installer; it downloads the no-AVX build:
 
 ```bash
-curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/install-noavx.sh | sh
+curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install-noavx.sh | sh
 xinugate status
 ```
 
@@ -76,8 +76,8 @@ Set your environment in `.env`, mount a data directory, then start:
 
 ```bash
 echo 'DATA_DIR=/data/xinugate' >> .env
-docker compose up -d
-docker compose logs -f
+docker compose -f docker/docker-compose.yml up -d
+docker compose -f docker/docker-compose.yml logs -f
 ```
 
 The compose file reads `.env` and mounts `DATA_DIR` as a volume, so your database survives container restarts.

@@ -180,7 +180,7 @@ func TestPrepareConfigFileForUploadDropsConflictingLegacySecret(t *testing.T) {
 
 func TestPrepareConfigFileForUploadLeavesSettledConfigUntouched(t *testing.T) {
 	hashed := uploadTestBcrypt(t)
-	shippedTemplate, errTemplate := os.ReadFile(filepath.Join("..", "..", "config.legacy.example.yaml"))
+	shippedTemplate, errTemplate := os.ReadFile(filepath.Join("..", "..", "config", "config.legacy.example.yaml"))
 	if errTemplate != nil {
 		t.Fatalf("read config.legacy.example.yaml: %v", errTemplate)
 	}

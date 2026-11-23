@@ -315,7 +315,7 @@ func BenchmarkSetStringIfDifferentLargeCanonicalPayload(b *testing.B) {
 }
 
 func TestConfigExampleDocumentsCodexAdditionalToolsPayloadFilter(t *testing.T) {
-	data, err := os.ReadFile("../../../config.legacy.example.yaml")
+	data, err := os.ReadFile("../../../config/config.legacy.example.yaml")
 	if err != nil {
 		t.Fatalf("failed to read config.legacy.example.yaml: %v", err)
 	}

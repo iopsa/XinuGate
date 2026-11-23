@@ -4,7 +4,7 @@
 # installs it under %LOCALAPPDATA%\Programs\xinugate, adds that folder to the
 # user PATH and prints the first-run setup steps. No service is started.
 #
-#   iwr https://gitea.com/xinu/XinuGate/raw/branch/main/install.ps1 | iex
+#   iwr https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.ps1 | iex
 #
 # Environment overrides:
 #   $env:VERSION = "v0.2.0"   Pin a release (default: latest Gitea release)
