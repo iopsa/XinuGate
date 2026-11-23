@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Push main + tag v0.2.0 to GitHub with .gitea/ excluded.
-# Gitea Actions config stays on Gitea/Codeberg/GitLab only; GitHub never sees it.
+# Push main + tag v0.2.0 to GitHub.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -14,11 +13,7 @@ PY
 AUTH="Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)"
 
 parent="$(git -c "http.extraHeader=$AUTH" ls-remote origin refs/heads/main | awk '{print $1}')"
-index="$(mktemp)"
-trap 'rm -f "$index"' EXIT
-GIT_INDEX_FILE="$index" git read-tree HEAD
-GIT_INDEX_FILE="$index" git rm -r --cached -q --ignore-unmatch .gitea
-tree="$(GIT_INDEX_FILE="$index" git write-tree)"
+tree="$(git rev-parse HEAD^{tree})"
 
 commit="$(git commit-tree "$tree" -p "$parent" -m "chore: sync to GitHub (exclude .gitea)")"
 git -c "http.extraHeader=$AUTH" push origin "$commit:refs/heads/main"
@@ -45,4 +40,4 @@ if ! GH_TOKEN="$TOKEN" gh api repos/iopsa/XinuGate/releases/tags/v0.2.0 >/dev/nu
     echo "warning: release assets dir $dir not found; create the release manually" >&2
   fi
 fi
-echo "GitHub synced without .gitea (main $commit)"
+echo "GitHub synced (main $commit)"
