@@ -1,6 +1,6 @@
 @use '../../../styles/mixins' as *;
 
-
+/* / / ▍mono  / ghost  */
 
 .header {
   display: flex;
@@ -39,7 +39,7 @@
   letter-spacing: 0.02em;
   color: var(--text-secondary);
 
-
+  /*  meta  */
   &::before {
     content: '▍';
     color: var(--viz-success);
@@ -71,7 +71,7 @@
   color: var(--viz-success);
 }
 
-
+/* ----------  ---------- */
 
 .actions {
   display: flex;
@@ -80,7 +80,7 @@
   flex-shrink: 0;
 }
 
-
+/*  */
 .ghostAction {
   display: inline-flex;
   align-items: center;

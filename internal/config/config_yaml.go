@@ -15,28 +15,39 @@ import (
 // Existing v8 documents are saved in the latest layout. Successful migration
 // also synchronizes cfg's OAuth scope for runtime snapshots.
 func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...bool) error {
-	persistCfg := cfg
-	migrating := len(migrateV8) > 0 && migrateV8[0]
-	// Load original YAML as a node tree to preserve comments and ordering.
 	data, err := os.ReadFile(configFile)
 	if err != nil {
 		return err
 	}
-
-	var original yaml.Node
-	if err = yaml.Unmarshal(data, &original); err != nil {
+	saved, err := SaveConfigPreserveCommentsBytes(data, cfg, migrateV8...)
+	if err != nil {
 		return err
 	}
+	return os.WriteFile(configFile, saved, 0600)
+}
+
+// SaveConfigPreserveCommentsBytes is the in-memory counterpart of
+// SaveConfigPreserveComments. It returns the serialized document instead of
+// writing a file, so non-file config sources can use the same merge logic.
+func SaveConfigPreserveCommentsBytes(originalData []byte, cfg *Config, migrateV8 ...bool) ([]byte, error) {
+	persistCfg := cfg
+	migrating := len(migrateV8) > 0 && migrateV8[0]
+	data := append([]byte(nil), originalData...)
+
+	var original yaml.Node
+	if err := yaml.Unmarshal(data, &original); err != nil {
+		return nil, err
+	}
 	if original.Kind != yaml.DocumentNode || len(original.Content) == 0 {
-		return fmt.Errorf("invalid yaml document structure")
+		return nil, fmt.Errorf("invalid yaml document structure")
 	}
 	if original.Content[0] == nil || original.Content[0].Kind != yaml.MappingNode {
-		return fmt.Errorf("expected root mapping node")
+		return nil, fmt.Errorf("expected root mapping node")
 	}
 	layout := deepCopyNode(original.Content[0])
 	flat, err := flattenV8(layout)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	original.Content[0] = flat
 	layout = expandConfigAliases(layout)
@@ -45,17 +56,17 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 	// Marshal the current cfg to YAML, then unmarshal to a yaml.Node we can merge from.
 	rendered, err := yaml.Marshal((*legacyConfig)(persistCfg))
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var generated yaml.Node
 	if err = yaml.Unmarshal(rendered, &generated); err != nil {
-		return err
+		return nil, err
 	}
 	if generated.Kind != yaml.DocumentNode || len(generated.Content) == 0 || generated.Content[0] == nil {
-		return fmt.Errorf("invalid generated yaml structure")
+		return nil, fmt.Errorf("invalid generated yaml structure")
 	}
 	if generated.Content[0].Kind != yaml.MappingNode {
-		return fmt.Errorf("expected generated root mapping node")
+		return nil, fmt.Errorf("expected generated root mapping node")
 	}
 
 	// Keep obsolete roots until v8 migration can preserve them as comments.
@@ -82,7 +93,7 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 	// Merge generated into original in-place, preserving comments/order of existing nodes.
 	mergeMappingPreserve(original.Content[0], generated.Content[0])
 	if err = restoreV8Layout(original.Content[0], layout, data, generated.Content[0]); err != nil {
-		return err
+		return nil, err
 	}
 	if !migrating {
 		// Keep historical client fields at their original legacy paths. Otherwise
@@ -98,16 +109,15 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 	}
 	NormalizeCollectionNodeStyles(original.Content[0])
 
-	// Encode and validate the layout before opening the destination for writing.
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)
 	enc.SetIndent(2)
 	if err = enc.Encode(&original); err != nil {
 		_ = enc.Close()
-		return err
+		return nil, err
 	}
 	if err = enc.Close(); err != nil {
-		return err
+		return nil, err
 	}
 	data = NormalizeCommentIndentation(buf.Bytes())
 	var migrated *Config
@@ -115,22 +125,19 @@ func SaveConfigPreserveComments(configFile string, cfg *Config, migrateV8 ...boo
 	if migrating {
 		data, _, commented, err = NormalizeConfigLayoutSilent(data, true)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		migrated = new(Config)
 		if err = yaml.Unmarshal(data, migrated); err != nil {
-			return fmt.Errorf("decode migrated config: %w", err)
+			return nil, fmt.Errorf("decode migrated config: %w", err)
 		}
-	}
-	if err = os.WriteFile(configFile, data, 0600); err != nil {
-		return err
 	}
 	WarnUnrecognizedV8Sections(commented)
 	if migrated != nil {
-		// Keep runtime-only values intact and publish scope only after the write succeeds.
+		// Keep runtime-only values intact and publish scope only after serialization.
 		cfg.OAuthOnlyFields = migrated.OAuthOnlyFields
 	}
-	return nil
+	return data, nil
 }
 
 // SaveConfigPreserveCommentsUpdateNestedScalar updates a nested scalar key path like ["a","b"]
@@ -140,16 +147,59 @@ func SaveConfigPreserveCommentsUpdateNestedScalar(configFile string, path []stri
 	if err != nil {
 		return err
 	}
-	data, err = updateNestedScalarYAML(data, path, value)
+	updated, err := UpdateNestedScalarYAML(data, path, value)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(configFile, data, 0600)
+	return os.WriteFile(configFile, updated, 0600)
+}
+
+// UpdateNestedScalarYAML updates a nested scalar in an in-memory document,
+// preserving comments and positions. It lets non-file config sources apply the
+// same targeted edits as the legacy file helper.
+func UpdateNestedScalarYAML(data []byte, path []string, value string) ([]byte, error) {
+	return updateNestedScalarYAML(data, path, value)
+}
+
+func isIntegerString(value string) bool {
+	_, err := strconv.Atoi(value)
+	return err == nil
+}
+
+// UpdateNestedListYAML updates a nested string list in an in-memory document,
+// preserving comments and positions. It is used for targeted config document
+// edits such as the client API key list.
+func UpdateNestedListYAML(data []byte, path []string, values []string) ([]byte, error) {
+	items := make([]*yaml.Node, 0, len(values))
+	for _, value := range values {
+		items = append(items, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value})
+	}
+	return updateNestedYAML(data, path, func(v *yaml.Node) {
+		v.Kind = yaml.SequenceNode
+		v.Tag = "!!seq"
+		v.Content = items
+	})
 }
 
 // updateNestedScalarYAML returns data with the nested scalar key path like ["a","b"] set to
 // value, preserving comments and positions.
 func updateNestedScalarYAML(data []byte, path []string, value string) ([]byte, error) {
+	return updateNestedYAML(data, path, func(v *yaml.Node) {
+		// Use the narrowest YAML tag so bool/int fields remain typed when decoded.
+		v.Kind = yaml.ScalarNode
+		v.Value = value
+		switch {
+		case strings.EqualFold(strings.TrimSpace(value), "true"), strings.EqualFold(strings.TrimSpace(value), "false"):
+			v.Tag = "!!bool"
+		case isIntegerString(strings.TrimSpace(value)):
+			v.Tag = "!!int"
+		default:
+			v.Tag = "!!str"
+		}
+	})
+}
+
+func updateNestedYAML(data []byte, path []string, apply func(*yaml.Node)) ([]byte, error) {
 	var root yaml.Node
 	if errUnmarshal := yaml.Unmarshal(data, &root); errUnmarshal != nil {
 		return nil, errUnmarshal
@@ -165,22 +215,17 @@ func updateNestedScalarYAML(data []byte, path []string, value string) ([]byte, e
 	}
 	root.Content[0] = expandConfigAliases(root.Content[0])
 	node := root.Content[0]
-	// descend mapping nodes following path
 	for i, key := range path {
 		if i == len(path)-1 {
-			// set final scalar
-			v := getOrCreateMapValue(node, key)
-			v.Kind = yaml.ScalarNode
-			v.Tag = "!!str"
-			v.Value = value
-		} else {
-			next := getOrCreateMapValue(node, key)
-			if next.Kind != yaml.MappingNode {
-				next.Kind = yaml.MappingNode
-				next.Tag = "!!map"
-			}
-			node = next
+			apply(getOrCreateMapValue(node, key))
+			continue
 		}
+		next := getOrCreateMapValue(node, key)
+		if next.Kind != yaml.MappingNode {
+			next.Kind = yaml.MappingNode
+			next.Tag = "!!map"
+		}
+		node = next
 	}
 	var buf bytes.Buffer
 	enc := yaml.NewEncoder(&buf)

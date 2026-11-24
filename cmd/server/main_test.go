@@ -14,6 +14,24 @@ import (
 	"xinugate/internal/config"
 )
 
+func TestExplicitPluginBootstrapConfigPathIgnoresImplicitFile(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{args: nil, want: ""},
+		{args: []string{"--no-browser"}, want: ""},
+		{args: []string{"-config", "/tmp/a.yaml"}, want: "/tmp/a.yaml"},
+		{args: []string{"--config=/tmp/b.yaml"}, want: "/tmp/b.yaml"},
+		{args: []string{"--", "-config", "/tmp/c.yaml"}, want: ""},
+	}
+	for _, tc := range cases {
+		if got := explicitPluginBootstrapConfigPath(tc.args); got != tc.want {
+			t.Errorf("explicitPluginBootstrapConfigPath(%v) = %q, want %q", tc.args, got, tc.want)
+		}
+	}
+}
+
 func TestArgvEnablesBoolFlag(t *testing.T) {
 	tests := []struct {
 		name string

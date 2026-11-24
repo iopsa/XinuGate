@@ -70,7 +70,9 @@ func ApplyToConfig(ctx context.Context, store *Store, cfg *config.Config) error 
 	if v, ok := get("disable_cooling"); ok {
 		cfg.DisableCooling = parseBool(v, cfg.DisableCooling)
 	}
-	if v, ok := get("usage_statistics_enabled"); ok {
+	// Home deployments own this flag; the local SQLite default must not clobber
+	// the value supplied by the control plane.
+	if v, ok := get("usage_statistics_enabled"); ok && !cfg.Home.Enabled {
 		cfg.UsageStatisticsEnabled = parseBool(v, cfg.UsageStatisticsEnabled)
 	}
 	if v, ok := get("public_models_endpoint"); ok {

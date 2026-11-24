@@ -13,6 +13,7 @@ import (
 	"github.com/fsnotify/fsnotify"
 	"gopkg.in/yaml.v3"
 	"xinugate/internal/config"
+	"xinugate/internal/configsource"
 	"xinugate/internal/util"
 	"xinugate/internal/watcher/synthesizer"
 
@@ -34,6 +35,7 @@ type authDirProvider interface {
 // Watcher manages file watching for configuration and authentication files
 type Watcher struct {
 	configPath                 string
+	configSource               configsource.Source
 	authDir                    string
 	watchMu                    sync.Mutex
 	started                    bool
@@ -126,14 +128,21 @@ const (
 	serverUpdateDebounce     = 1 * time.Second
 )
 
-// NewWatcher creates a new file watcher instance
+// NewWatcher creates a new file watcher instance.
 func NewWatcher(configPath, authDir string, reloadCallback func(*config.Config)) (*Watcher, error) {
+	return NewWatcherWithSource(configPath, authDir, nil, reloadCallback)
+}
+
+// NewWatcherWithSource creates a watcher for an arbitrary config source. A nil
+// source falls back to watching configPath as a file.
+func NewWatcherWithSource(configPath, authDir string, source configsource.Source, reloadCallback func(*config.Config)) (*Watcher, error) {
 	watcher, errNewWatcher := fsnotify.NewWatcher()
 	if errNewWatcher != nil {
 		return nil, errNewWatcher
 	}
 	w := &Watcher{
 		configPath:      configPath,
+		configSource:    source,
 		authDir:         authDir,
 		reloadCallback:  reloadCallback,
 		watcher:         watcher,
@@ -156,7 +165,21 @@ func NewWatcher(configPath, authDir string, reloadCallback func(*config.Config))
 	return w, nil
 }
 
-// Start begins watching the configuration file and authentication directory
+// source returns the active config source, falling back to a file source.
+func (w *Watcher) source() configsource.Source {
+	if w == nil {
+		return nil
+	}
+	if w.configSource != nil {
+		return w.configSource
+	}
+	if strings.TrimSpace(w.configPath) == "" {
+		return nil
+	}
+	return configsource.NewFile(w.configPath)
+}
+
+// Start begins watching the configuration source and authentication directory
 func (w *Watcher) Start(ctx context.Context) error {
 	return w.start(ctx)
 }

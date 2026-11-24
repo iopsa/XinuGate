@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"xinugate/internal/config"
+	"xinugate/internal/configsource"
 	"xinugate/internal/logging"
 	"xinugate/internal/pluginhost"
 	"xinugate/sdk/api/handlers"
@@ -27,6 +28,7 @@ type serverOptionConfig struct {
 	postAuthPersistHook   auth.PostAuthHook
 	pluginHost            *pluginhost.Host
 	configReloadHook      func(context.Context, *config.Config)
+	configSource          configsource.Source
 	exampleAPIKeySafeMode bool
 }
 
@@ -137,6 +139,13 @@ func WithPluginHost(host *pluginhost.Host) ServerOption {
 func WithConfigReloadHook(hook func(context.Context, *config.Config)) ServerOption {
 	return func(cfg *serverOptionConfig) {
 		cfg.configReloadHook = hook
+	}
+}
+
+// WithConfigSource selects the backing store for the full config document.
+func WithConfigSource(src configsource.Source) ServerOption {
+	return func(cfg *serverOptionConfig) {
+		cfg.configSource = src
 	}
 }
 

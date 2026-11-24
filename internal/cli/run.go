@@ -12,6 +12,7 @@ import (
 
 	log "github.com/sirupsen/logrus"
 	"xinugate/internal/config"
+	"xinugate/internal/configsource"
 	"xinugate/internal/gateway"
 	"xinugate/internal/pluginhost"
 	"xinugate/sdk/xinugate"
@@ -39,10 +40,23 @@ func StartService(cfg *config.Config, configPath string, localPassword string) e
 // StartServiceWithPluginHost builds and runs the proxy service with a shared plugin host.
 // Startup and runtime failures are returned after cleanup; cancellation is a normal shutdown.
 func StartServiceWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
+	return startServiceWithPluginHost(cfg, configPath, localPassword, nil, host, serverOptions...)
+}
+
+// StartServiceWithConfigSource builds and runs the proxy service using an
+// arbitrary config source instead of config.yaml.
+func StartServiceWithConfigSource(cfg *config.Config, configPath string, localPassword string, source configsource.Source, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
+	return startServiceWithPluginHost(cfg, configPath, localPassword, source, host, serverOptions...)
+}
+
+func startServiceWithPluginHost(cfg *config.Config, configPath string, localPassword string, source configsource.Source, host *pluginhost.Host, serverOptions ...api.ServerOption) error {
 	builder := xinugate.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)
+	if source != nil {
+		builder = builder.WithConfigSource(source)
+	}
 	if cooldownStateStore != nil {
 		builder = builder.WithCooldownStateStore(cooldownStateStore)
 	}
@@ -88,10 +102,23 @@ func StartServiceBackground(cfg *config.Config, configPath string, localPassword
 
 // StartServiceBackgroundWithPluginHost starts the proxy service with a shared plugin host.
 func StartServiceBackgroundWithPluginHost(cfg *config.Config, configPath string, localPassword string, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
+	return startServiceBackgroundWithPluginHost(cfg, configPath, localPassword, nil, host, serverOptions...)
+}
+
+// StartServiceBackgroundWithConfigSource starts the proxy service using an
+// arbitrary config source instead of config.yaml.
+func StartServiceBackgroundWithConfigSource(cfg *config.Config, configPath string, localPassword string, source configsource.Source, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
+	return startServiceBackgroundWithPluginHost(cfg, configPath, localPassword, source, host, serverOptions...)
+}
+
+func startServiceBackgroundWithPluginHost(cfg *config.Config, configPath string, localPassword string, source configsource.Source, host *pluginhost.Host, serverOptions ...api.ServerOption) (cancel func(), done <-chan struct{}) {
 	builder := xinugate.NewBuilder().
 		WithConfig(cfg).
 		WithConfigPath(configPath).
 		WithLocalManagementPassword(localPassword)
+	if source != nil {
+		builder = builder.WithConfigSource(source)
+	}
 	if host != nil {
 		builder = builder.WithPluginHost(host)
 	}

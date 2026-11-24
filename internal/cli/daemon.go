@@ -48,6 +48,8 @@ func RunCommand(name string, args []string) (int, error) {
 		return report(SelfUpdate(args))
 	case "service":
 		return report(ServiceCommand(args))
+	case "config":
+		return report(ConfigCommand(args))
 	default:
 		return 2, fmt.Errorf("unknown command %q", name)
 	}

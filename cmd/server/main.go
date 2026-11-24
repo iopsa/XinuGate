@@ -25,6 +25,7 @@ import (
 	"xinugate/internal/cli"
 	"xinugate/internal/config"
 	"xinugate/internal/config/appenv"
+	"xinugate/internal/configsource"
 	"xinugate/internal/gateway"
 	"xinugate/internal/githubauth"
 	"xinugate/internal/home"
@@ -91,7 +92,7 @@ func run() (exitStatus int) {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "start", "stop", "restart", "status", "logs", "version", "update", "service":
+		case "start", "stop", "restart", "status", "logs", "version", "update", "service", "config":
 			code, errCommand := cmd.RunCommand(os.Args[1], os.Args[2:])
 			if errCommand != nil {
 				fmt.Fprintln(os.Stderr, errCommand)
@@ -229,10 +230,20 @@ func run() (exitStatus int) {
 
 	pluginHost := pluginhost.New()
 	if !isDiscoverMode {
-		if bootstrapCfg := loadPluginBootstrapConfig(pluginBootstrapConfigPath(os.Args[1:], DefaultConfigPath)); bootstrapCfg != nil {
-			pluginHost.ApplyConfig(context.Background(), bootstrapCfg)
-			pluginHost.RegisterCommandLineFlags(context.Background(), flag.CommandLine)
+		// In SQLite mode there is no config.yaml to read before the database is
+		// open. Only an explicit -config path is used for early plugin flags.
+		bootstrapPath := explicitPluginBootstrapConfigPath(os.Args[1:])
+		if bootstrapPath == "" && strings.TrimSpace(DefaultConfigPath) != "" {
+			bootstrapPath = DefaultConfigPath
 		}
+		bootstrapCfg := &config.Config{}
+		if bootstrapPath != "" {
+			bootstrapCfg = loadPluginBootstrapConfig(bootstrapPath)
+		} else {
+			bootstrapCfg.NormalizePluginsConfig()
+		}
+		pluginHost.ApplyConfig(context.Background(), bootstrapCfg)
+		pluginHost.RegisterCommandLineFlags(context.Background(), flag.CommandLine)
 	}
 
 	// Parse the command-line flags.
@@ -397,6 +408,27 @@ func run() (exitStatus int) {
 	if deployEnv == "cloud" {
 		isCloudDeploy = true
 	}
+
+	// Bootstrap the SQLite settings store before loading configuration: in the
+	// default local deployment SQLite is the authoritative config document.
+	legacyDir := envSettings.DataDir
+	if strings.TrimSpace(configPath) != "" {
+		legacyDir = filepath.Dir(configPath)
+	}
+	appStore, envInfo, errBootstrap := appenv.Bootstrap(envSettings, legacyDir, strings.TrimSpace(configPath) == "")
+	if errBootstrap != nil {
+		log.Errorf("failed to initialize SQLite settings store: %v", errBootstrap)
+		return 1
+	}
+	defer func() {
+		if errClose := appStore.Close(); errClose != nil {
+			log.Errorf("failed to close SQLite settings store: %v", errClose)
+		}
+	}()
+	appenv.SetDefault(appStore, envSettings)
+	appenv.PrintFirstRun(envSettings, envInfo)
+
+	var configSource configsource.Source
 
 	// Determine and load the configuration file.
 	// Prefer the Postgres store when configured, otherwise fallback to git or local files.
@@ -655,7 +687,8 @@ func run() (exitStatus int) {
 			return 1
 		}
 		configFilePath = filepath.Join(envSettings.DataDir, "config.yaml")
-		cfg, err = config.LoadConfigOptional(configFilePath, true)
+		configSource = configsource.NewSQLite(appStore)
+		cfg, err = configsource.Load(configSource, true)
 	}
 	if err != nil {
 		log.Errorf("failed to load config: %v", err)
@@ -663,6 +696,36 @@ func run() (exitStatus int) {
 	}
 	if cfg == nil {
 		cfg = &config.Config{}
+	}
+
+	// The client API key is a runtime config value, while the SQLite api_keys
+	// table is only a hash ledger. Persist the first-run or explicitly configured
+	// key into the authoritative config document so request authentication works.
+	if configSource != nil && configSource.Kind() == configsource.KindSQLite {
+		keys := append([]string(nil), cfg.APIKeys...)
+		seen := make(map[string]struct{}, len(keys))
+		for _, key := range keys {
+			seen[strings.TrimSpace(key)] = struct{}{}
+		}
+		addKey := func(key string) {
+			key = strings.TrimSpace(key)
+			if key == "" {
+				return
+			}
+			if _, ok := seen[key]; ok {
+				return
+			}
+			seen[key] = struct{}{}
+			keys = append(keys, key)
+		}
+		addKey(envSettings.APIKey)
+		addKey(envInfo.APIKey)
+		if len(keys) != len(cfg.APIKeys) {
+			cfg.APIKeys = keys
+			if errUpdate := configsource.UpdateNestedList(configSource, []string{"access", "api-keys"}, keys); errUpdate != nil {
+				log.Warnf("failed to persist client API key to config document: %v", errUpdate)
+			}
+		}
 	}
 
 	if envSettings.PortSet || cfg.Port == 0 {
@@ -679,20 +742,6 @@ func run() (exitStatus int) {
 	if envSettings.TrustProxy && len(cfg.TrustedProxies) == 0 {
 		cfg.TrustedProxies = []string{"0.0.0.0/0"}
 	}
-	legacyDir := filepath.Dir(configFilePath)
-	appStore, envInfo, errBootstrap := appenv.Bootstrap(envSettings, legacyDir)
-	if errBootstrap != nil {
-		log.Errorf("failed to initialize SQLite settings store: %v", errBootstrap)
-		return 1
-	}
-	defer func() {
-		if errClose := appStore.Close(); errClose != nil {
-			log.Errorf("failed to close SQLite settings store: %v", errClose)
-		}
-	}()
-	appenv.SetDefault(appStore, envSettings)
-	appenv.PrintFirstRun(envSettings, envInfo)
-
 	// Wire the first-run login key into the existing management auth path.
 	// The bcrypt hash is persisted so it keeps working after a restart.
 	if envInfo.LoginKey != "" && cfg.RemoteManagement.SecretKey == "" && strings.TrimSpace(os.Getenv("MANAGEMENT_PASSWORD")) == "" {
@@ -706,7 +755,13 @@ func run() (exitStatus int) {
 			log.Errorf("failed to apply first-run login key: %v", errSet)
 			return 1
 		}
-		if errSave := config.SaveConfigPreserveCommentsUpdateNestedScalar(configFilePath, []string{"remote-management", "secret-key"}, string(hashedKey)); errSave != nil {
+		persistLoginKey := func() error {
+			if configSource != nil {
+				return configsource.UpdateNestedScalar(configSource, []string{"management", "secret-key"}, string(hashedKey))
+			}
+			return config.SaveConfigPreserveCommentsUpdateNestedScalar(configFilePath, []string{"remote-management", "secret-key"}, string(hashedKey))
+		}
+		if errSave := persistLoginKey(); errSave != nil {
 			log.Warnf("failed to persist first-run login key to config: %v", errSave)
 		}
 	}
@@ -722,6 +777,8 @@ func run() (exitStatus int) {
 	var configFileExists bool
 	if isCloudDeploy {
 		if configLoadedFromHome && cfg != nil {
+			configFileExists = cfg.Port != 0
+		} else if configSource != nil && configSource.Kind() == configsource.KindSQLite {
 			configFileExists = cfg.Port != 0
 		} else {
 			if info, errStat := os.Stat(configFilePath); errStat != nil {
@@ -756,12 +813,16 @@ func run() (exitStatus int) {
 
 	// Set the log level based on the configuration.
 	util.SetLogLevel(cfg)
-	logLevelName := envSettings.LogLevel
-	if logLevelName == "err" {
-		logLevelName = "error"
-	}
-	if parsedLevel, errLevel := log.ParseLevel(logLevelName); errLevel == nil {
-		log.SetLevel(parsedLevel)
+	// An explicit LOG_LEVEL still wins over the config document. The default
+	// value must not silently disable a persisted debug setting.
+	if envSettings.LogLevelSet {
+		logLevelName := envSettings.LogLevel
+		if logLevelName == "err" {
+			logLevelName = "error"
+		}
+		if parsedLevel, errLevel := log.ParseLevel(logLevelName); errLevel == nil {
+			log.SetLevel(parsedLevel)
+		}
 	}
 
 	if resolvedAuthDir, errResolveAuthDir := util.ResolveAuthDir(cfg.AuthDir); errResolveAuthDir != nil {
@@ -919,7 +980,13 @@ func run() (exitStatus int) {
 					password = localMgmtPassword
 				}
 
-				cancel, done := cmd.StartServiceBackgroundWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...)
+				var cancel func()
+				var done <-chan struct{}
+				if configSource != nil {
+					cancel, done = cmd.StartServiceBackgroundWithConfigSource(cfg, configFilePath, password, configSource, pluginHost, serverOptions...)
+				} else {
+					cancel, done = cmd.StartServiceBackgroundWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...)
+				}
 
 				client := tui.NewClient(cfg.Port, password)
 				ready := false
@@ -983,7 +1050,13 @@ func run() (exitStatus int) {
 			webui.StartAutoUpdater(context.Background(), configFilePath)
 			misc.StartAntigravityVersionUpdater(context.Background())
 			registry.SetLocalModelCatalogs(localModel)
-			if errStart := cmd.StartServiceWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...); errStart != nil {
+			var errStart error
+			if configSource != nil {
+				errStart = cmd.StartServiceWithConfigSource(cfg, configFilePath, password, configSource, pluginHost, serverOptions...)
+			} else {
+				errStart = cmd.StartServiceWithPluginHost(cfg, configFilePath, password, pluginHost, serverOptions...)
+			}
+			if errStart != nil {
 				if log.StandardLogger().Out != os.Stderr {
 					_, _ = fmt.Fprintf(os.Stderr, "proxy service error: %v\n", errStart)
 				}
@@ -1071,6 +1144,29 @@ func pluginBootstrapConfigPath(args []string, defaultPath string) string {
 		}
 	}
 	return defaultPluginBootstrapConfigPath(defaultPath)
+}
+
+// explicitPluginBootstrapConfigPath returns only a -config path supplied by the
+// user. It never falls back to wd/config.yaml, which would bypass the SQLite
+// config document in the default deployment.
+func explicitPluginBootstrapConfigPath(args []string) string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		switch {
+		case arg == "--":
+			return ""
+		case arg == "-config" || arg == "--config":
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+			return ""
+		case strings.HasPrefix(arg, "-config="):
+			return strings.TrimPrefix(arg, "-config=")
+		case strings.HasPrefix(arg, "--config="):
+			return strings.TrimPrefix(arg, "--config=")
+		}
+	}
+	return ""
 }
 
 func defaultPluginBootstrapConfigPath(defaultPath string) string {

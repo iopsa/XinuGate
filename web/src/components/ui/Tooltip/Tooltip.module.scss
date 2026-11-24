@@ -1,0 +1,187 @@
+/*  + InfoTip 
+    portal + fixed 
+    tokens --text-primary --floating-surface */
+
+/* ----------  ---------- */
+
+.tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  /* Sheet  / Modal  2000Select  2010selectPosition.ts
+     $z-notification 3000 */
+  z-index: $z-modal + 20;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--text-primary);
+  color: var(--bg-secondary);
+  box-shadow: var(--floating-shadow);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: normal;
+  text-align: start;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: break-word;
+  cursor: default;
+
+  /*  6px  pointerleave */
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 8px;
+  }
+
+  &[data-placement='top'] {
+    animation: tooltip-in-top var(--dur-press, 160ms) var(--ease-out-strong, ease-out) both;
+
+    &::before {
+      top: 100%;
+    }
+  }
+
+  &[data-placement='bottom'] {
+    animation: tooltip-in-bottom var(--dur-press, 160ms) var(--ease-out-strong, ease-out) both;
+
+    &::before {
+      bottom: 100%;
+    }
+  }
+
+  /*  */
+  &[data-measuring] {
+    visibility: hidden;
+  }
+
+  /*  */
+  &[data-instant] {
+    animation: none;
+  }
+
+  code {
+    padding: 0 3px;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 14%, transparent);
+    font-family: $font-mono;
+    font-size: 0.95em;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+:global([data-theme='dark']) .tooltip {
+  border-color: var(--border-color);
+  background: var(--floating-surface);
+  color: var(--text-primary);
+}
+
+/*  4px */
+@keyframes tooltip-in-top {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+}
+
+@keyframes tooltip-in-bottom {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+}
+
+@keyframes tooltip-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- InfoTip  ---------- */
+
+/* 14px //
+    0.35em  0.36em 
+    */
+.infoTip {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  margin: -2px 0 -2px 0.35em;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  line-height: 0;
+  vertical-align: calc(0.36em - 8px);
+  cursor: help;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
+
+  /*  26×28px */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -6px -6px -6px -4px;
+    border-radius: 999px;
+  }
+
+  svg {
+    display: block;
+    flex: 0 0 auto;
+  }
+
+  &[data-state='open'] {
+    color: var(--text-primary);
+  }
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible {
+    color: var(--text-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-primary) 40%, transparent);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .infoTip:hover {
+    color: var(--text-primary);
+  }
+}
+
+/* ----------  ---------- */
+
+/*  */
+@media (prefers-reduced-motion: reduce) {
+  .tooltip[data-placement] {
+    animation-name: tooltip-fade;
+  }
+
+  .tooltip[data-instant] {
+    animation: none;
+  }
+
+  .infoTip {
+    transition: none;
+  }
+}

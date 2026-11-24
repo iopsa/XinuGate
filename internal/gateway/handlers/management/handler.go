@@ -17,6 +17,7 @@ import (
 	log "github.com/sirupsen/logrus"
 	"xinugate/internal/buildinfo"
 	"xinugate/internal/config"
+	"xinugate/internal/configsource"
 	"xinugate/internal/pluginhost"
 	"xinugate/internal/pluginstore"
 	sdkAuth "xinugate/sdk/auth"
@@ -39,6 +40,7 @@ const attemptMaxIdleTime = 2 * time.Hour
 type Handler struct {
 	cfg                     *config.Config
 	configFilePath          string
+	configSource            configsource.Source
 	mu                      sync.Mutex
 	authStatusMu            sync.Mutex
 	reloadMu                sync.Mutex
@@ -72,14 +74,22 @@ type configReloadSnapshot struct {
 	generation uint64
 }
 
-// NewHandler creates a new management handler instance.
+// NewHandler creates a new management handler instance backed by a config file.
 func NewHandler(cfg *config.Config, configFilePath string, manager *coreauth.Manager) *Handler {
+	return NewHandlerWithSource(cfg, configFilePath, nil, manager)
+}
+
+// NewHandlerWithSource creates a management handler backed by an arbitrary
+// configuration source. A nil source falls back to configFilePath for
+// compatibility with SDK consumers and tests.
+func NewHandlerWithSource(cfg *config.Config, configFilePath string, source configsource.Source, manager *coreauth.Manager) *Handler {
 	envSecret, _ := os.LookupEnv("MANAGEMENT_PASSWORD")
 	envSecret = strings.TrimSpace(envSecret)
 
 	h := &Handler{
 		cfg:                 cfg.CloneForRuntime(),
 		configFilePath:      configFilePath,
+		configSource:        source,
 		failedAttempts:      make(map[string]*attemptInfo),
 		authManager:         manager,
 		tokenStore:          sdkAuth.GetTokenStore(),
@@ -88,6 +98,22 @@ func NewHandler(cfg *config.Config, configFilePath string, manager *coreauth.Man
 	}
 	h.startAttemptCleanup()
 	return h
+}
+
+// source returns the configured source, or an implicit file source derived
+// from configFilePath. It does not cache the fallback so concurrent callers
+// never race on a lazy field write.
+func (h *Handler) source() configsource.Source {
+	if h == nil {
+		return nil
+	}
+	if h.configSource != nil {
+		return h.configSource
+	}
+	if strings.TrimSpace(h.configFilePath) == "" {
+		return nil
+	}
+	return configsource.NewFile(h.configFilePath)
 }
 
 // startAttemptCleanup launches a background goroutine that periodically
@@ -202,14 +228,23 @@ func (h *Handler) oauthConfigWithProxy(proxyURL string) *config.Config {
 // bytes that are no longer on disk. Management saves hold h.mu, so none can land
 // during the check. Callers must hold h.mu.
 func (h *Handler) isStaleConfigFileSnapshotLocked(cfg *config.Config) bool {
-	if cfg == nil || cfg.SourceHash == "" || h.configFilePath == "" {
+	if cfg == nil || cfg.SourceHash == "" {
 		return false
 	}
-	data, errRead := os.ReadFile(h.configFilePath)
+	src := h.source()
+	if src == nil {
+		return false
+	}
+	data, errRead := src.Read()
 	if errRead != nil {
 		return false
 	}
 	return config.ComputeSourceHash(data) != cfg.SourceHash
+}
+
+// saveConfig persists h.cfg through the active config source.
+func (h *Handler) saveConfig(c *gin.Context) error {
+	return configsource.Save(h.source(), h.cfg, c.GetBool(ConfigV8ContextKey))
 }
 
 // SetAuthManager updates the auth manager reference used by management endpoints.
@@ -262,7 +297,7 @@ func (h *Handler) reloadSnapshotConfigLocked() configReloadSnapshot {
 // saveConfigAndSnapshotLocked saves h.cfg and returns a full runtime config snapshot.
 // Callers must hold h.mu.
 func (h *Handler) saveConfigAndSnapshotLocked(c *gin.Context) (configReloadSnapshot, bool) {
-	if errSave := config.SaveConfigPreserveComments(h.configFilePath, h.cfg, c.GetBool(ConfigV8ContextKey)); errSave != nil {
+	if errSave := h.saveConfig(c); errSave != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", errSave)})
 		return configReloadSnapshot{}, false
 	}
@@ -487,8 +522,8 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 // persistLocked saves the current in-memory config to disk.
 // It expects the caller to hold h.mu.
 func (h *Handler) persistLocked(c *gin.Context) bool {
-	// Preserve comments when writing
-	if err := config.SaveConfigPreserveComments(h.configFilePath, h.cfg, c.GetBool(ConfigV8ContextKey)); err != nil {
+	// Preserve comments when writing to either file or SQLite.
+	if err := h.saveConfig(c); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
 		return false
 	}

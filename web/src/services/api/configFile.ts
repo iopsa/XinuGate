@@ -139,37 +139,48 @@ export function expandV8Yaml(flatRaw: string, serverV8Raw: string): string {
   }
 }
 
+import { useAuthStore } from '@/stores/useAuthStore';
+import { computeApiUrlV8 } from '@/utils/connection';
+
+function v8Url(path: string): string {
+  const base = computeApiUrlV8(useAuthStore.getState().apiBase);
+  return base ? `${base}${path}` : `/v8/management${path}`;
+}
+
+function redactedHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return { 'X-Redact-Secrets': 'true', ...extra };
+}
+
+// XinuGate stores the full document in SQLite. The v8 YAML route returns a
+// redacted view and the combined save endpoint persists it atomically.
 export const configFileApi = {
   async fetchConfigYaml(): Promise<string> {
-    const response = await apiClient.getRaw('/config.yaml', {
+    const response = await apiClient.getRaw(v8Url('/config.yaml'), {
       responseType: 'text',
-      headers: { Accept: 'application/yaml, text/yaml, text/plain' },
+      headers: redactedHeaders({ Accept: 'application/yaml, text/yaml, text/plain' }),
     });
     const data: unknown = response.data;
-    const raw = typeof data === 'string' ? data : data == null ? '' : String(data);
-    return flattenV8Yaml(raw);
+    if (typeof data === 'string') return data;
+    if (data === undefined || data === null) return '';
+    return String(data);
   },
 
   async saveConfigYaml(content: string): Promise<void> {
-    // Load the live v8 document so unknown sections are preserved, then apply
-    // the form's flat edits into the v8 tree.
-    let serverRaw = '';
-    try {
-      const response = await apiClient.getRaw('/config.yaml', {
-        responseType: 'text',
-        headers: { Accept: 'application/yaml, text/yaml, text/plain' },
-      });
-      const data: unknown = response.data;
-      serverRaw = typeof data === 'string' ? data : data == null ? '' : String(data);
-    } catch {
-      // No existing document: fall back to the submitted content.
-    }
-    const payload = expandV8Yaml(content, serverRaw);
-    await apiClient.put('/config.yaml', payload, {
-      headers: {
-        'Content-Type': 'application/yaml',
-        Accept: 'application/json, text/plain, */*',
-      },
+    const current = await apiClient.getRaw(v8Url('/config.yaml'), {
+      responseType: 'text',
+      headers: redactedHeaders({ Accept: 'application/yaml, text/yaml, text/plain' }),
     });
+    const etag = current.headers?.etag as string | undefined;
+    await apiClient.put(
+      v8Url('/config-save'),
+      { settings: {}, config: content },
+      {
+        headers: redactedHeaders({
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...(etag ? { 'If-Match': etag } : {}),
+        }),
+      }
+    );
   },
 };

@@ -1,200 +1,308 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useRevealGroup } from '@/hooks/motion';
+import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { useVisualConfig } from '@/hooks/useVisualConfig';
 import { useAuthStore, useNotificationStore } from '@/stores';
-import { settingsApi, type SettingsSnapshot } from '@/services/api/settings';
-import { buildHeaderMeta, resolveStatus } from './uiState';
-import { changedSettingKeys, formatExportJson, parseImportText } from './settingsView';
+import {
+  CONFIG_MODE_STORAGE_KEY,
+  CONFIG_SECTION_STORAGE_KEY,
+  LEGACY_EDITOR_MODE_STORAGE_KEY,
+  configPanelDomId,
+  configTabDomId,
+  type ConfigEditorMode,
+  type ConfigTabId,
+} from './constants';
+import {
+  CONFIG_FIELD_COUNT,
+  buildHeaderMeta,
+  countSectionErrors,
+  countTotalErrors,
+  readSavedSection,
+  resolveDirtyTabs,
+  resolveStatus,
+} from './uiState';
+import { findConfigFieldById } from './searchIndex';
+import { useConfigDocument } from './hooks/useConfigDocument';
+import { useFieldJump } from './hooks/useFieldJump';
 import { ConfigHeader } from './components/ConfigHeader';
-import { ImportExportCard, SettingsEditor } from './components/SettingsView';
+import { ConfigSearch } from './components/ConfigSearch';
+import { ConfigTabs } from './components/ConfigTabs';
+import { DiffModal } from './components/DiffModal';
+import { FloatingSaveBar } from './components/FloatingSaveBar';
+import { SectionAdvanced } from './components/sections/SectionAdvanced';
+import { SectionCommon } from './components/sections/SectionCommon';
+import { SectionConnectivity } from './components/sections/SectionConnectivity';
+import { SectionLogging } from './components/sections/SectionLogging';
+import { SectionNetwork } from './components/sections/SectionNetwork';
+import { SectionPayload } from './components/sections/SectionPayload';
+import { SectionStreaming } from './components/sections/SectionStreaming';
 import styles from './ConfigPage.module.scss';
 
-// The Config page manages the ENV + SQLite configuration system. SQLite-backed
-// settings are edited here; bootstrap values that come from environment
-// variables are shown read-only. No raw config.yaml source editor is rendered.
+/**  0.28s + 0.45s  animateIn tab  */
+const ENTRANCE_BUDGET_MS = 800;
+
 export function ConfigPage() {
   const { t } = useTranslation();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const requestedFieldEntry = useMemo(() => {
+    const fieldId = new URLSearchParams(location.search).get('field');
+    return findConfigFieldById(fieldId);
+  }, [location.search]);
+  const pageTransitionLayer = usePageTransitionLayer();
+  const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.isCurrentLayer : true;
   const showNotification = useNotificationStore((state) => state.showNotification);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  const isMobile = useMediaQuery('(max-width: 768px)');
   const revealRef = useRevealGroup<HTMLDivElement>();
 
-  const [snapshot, setSnapshot] = useState<SettingsSnapshot | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
-  const [savingKey, setSavingKey] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [exportText, setExportText] = useState('');
-  const [importText, setImportText] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const {
+    visualValues,
+    visualDirty,
+    visualDirtyFields,
+    visualParseError,
+    visualValidationErrors,
+    visualHasPayloadValidationErrors,
+    loadVisualValuesFromYaml,
+    rebaseVisualValuesFromYaml,
+    applyVisualChangesToYaml,
+    setVisualValues,
+  } = useVisualConfig();
 
-  const disabled = connectionStatus !== 'connected';
-  const settings = snapshot?.settings ?? {};
-  const envOnly = snapshot?.env_only ?? [];
-
-  const loadSettings = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await settingsApi.getSettings();
-      setSnapshot({
-        settings: data?.settings ?? {},
-        env: data?.env ?? {},
-        env_only: Array.isArray(data?.env_only) ? data.env_only : [],
-        definitions: data?.definitions ?? {},
-        encrypted: Boolean(data?.encrypted),
-      });
-      setDrafts({});
-      setExportText('');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      setError(`${t('config_management.settings.load_failed')}${message ? `: ${message}` : ''}`);
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
-
+  // Source mode is intentionally hidden from this deployment. The editor is
+  // always visual and opens on Access & Authentication.
+  const mode: ConfigEditorMode = 'visual';
+  const [activeSection, setActiveSection] = useState<ConfigTabId>(
+    () =>
+      requestedFieldEntry?.sectionId ??
+      readSavedSection(localStorage.getItem(CONFIG_SECTION_STORAGE_KEY))
+  );
+  const handledRequestedFieldRef = useRef<string | null>(null);
+  //  true tab 
+  const [animateCards, setAnimateCards] = useState(true);
   useEffect(() => {
-    void loadSettings();
-  }, [loadSettings]);
-
-  const handleDraftChange = useCallback((key: string, value: string) => {
-    setDrafts((previous) => ({ ...previous, [key]: value }));
+    const timer = window.setTimeout(() => setAnimateCards(false), ENTRANCE_BUDGET_MS);
+    return () => window.clearTimeout(timer);
   }, []);
 
-  const handleSaveAll = useCallback(async () => {
-    const keys = changedSettingKeys(settings, drafts, envOnly);
-    if (keys.length === 0 || savingKey !== null) return;
-    setSavingKey('*');
-    try {
-      for (const key of keys) {
-        await settingsApi.putSetting(key, drafts[key] ?? settings[key] ?? '');
-      }
-      await loadSettings();
-      showNotification(t('config_management.settings.save_all_success', { count: keys.length }), 'success');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      showNotification(`${t('config_management.settings.save_failed')}: ${message}`, 'error');
-      await loadSettings();
-    } finally {
-      setSavingKey(null);
-    }
-  }, [drafts, envOnly, loadSettings, savingKey, settings, showNotification, t]);
+  // /
+  useEffect(() => {
+    localStorage.removeItem(LEGACY_EDITOR_MODE_STORAGE_KEY);
+  }, []);
 
-  const handleExport = useCallback(async () => {
-    setExporting(true);
-    try {
-      const data = await settingsApi.exportSettings();
-      setExportText(formatExportJson(data ?? {}));
-      showNotification(t('config_management.settings.export_success'), 'success');
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      showNotification(`${t('config_management.settings.export_failed')}: ${message}`, 'error');
-    } finally {
-      setExporting(false);
-    }
-  }, [showNotification, t]);
+  const doc = useConfigDocument({
+    mode,
+    visualDirty,
+    visualParseError,
+    loadVisualValuesFromYaml,
+    rebaseVisualValuesFromYaml,
+    applyVisualChangesToYaml,
+  });
 
-  const handleImport = useCallback(async () => {
-    const parsed = parseImportText(importText);
-    if (!parsed.ok) {
-      showNotification(t('config_management.settings.import_invalid'), 'error');
+  const disableControls = connectionStatus !== 'connected';
+  const hasVisualModeError = !!visualParseError;
+  const hasVisualValidationErrors =
+    mode === 'visual' &&
+    (Object.values(visualValidationErrors).some(Boolean) || visualHasPayloadValidationErrors);
+
+  const unsavedChangesDialog = useMemo(
+    () => ({
+      title: t('common.unsaved_changes_title'),
+      message: t('common.unsaved_changes_message'),
+      confirmText: t('common.confirm'),
+      cancelText: t('common.cancel'),
+    }),
+    [t]
+  );
+
+  useUnsavedChangesGuard({
+    enabled: isCurrentLayer,
+    shouldBlock: doc.isDirty,
+    dialog: unsavedChangesDialog,
+  });
+
+  useEffect(() => {
+    if (!visualParseError) return;
+    showNotification(
+      t('config_management.visual_mode_unavailable_detail', { message: visualParseError }),
+      'error'
+    );
+  }, [showNotification, t, visualParseError]);
+
+  const handleSectionChange = useCallback((sectionId: ConfigTabId) => {
+    setActiveSection(sectionId);
+    localStorage.setItem(CONFIG_SECTION_STORAGE_KEY, sectionId);
+  }, []);
+
+  const { jumpToField } = useFieldJump({
+    values: visualValues,
+    setActiveSection: handleSectionChange,
+  });
+
+  useEffect(() => {
+    if (!requestedFieldEntry || handledRequestedFieldRef.current === requestedFieldEntry.fieldId) {
       return;
     }
-    setImporting(true);
-    try {
-      await settingsApi.importSettings(parsed.values);
-      await loadSettings();
-      setImportText('');
-      showNotification(
-        t('config_management.settings.import_success', { count: Object.keys(parsed.values).length }),
-        'success'
-      );
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : '';
-      showNotification(`${t('config_management.settings.import_failed')}: ${message}`, 'error');
-    } finally {
-      setImporting(false);
-    }
-  }, [importText, loadSettings, showNotification, t]);
 
-  const dirtyCount = changedSettingKeys(settings, drafts, envOnly).length;
-  const status = resolveStatus({
-    disconnected: disabled,
-    loading,
-    loadFailed: Boolean(error),
-    yamlError: false,
-    validationBlocked: false,
-    saving: savingKey !== null,
-    dirty: dirtyCount > 0,
-  });
-  const headerMeta = useMemo(
-    () =>
-      buildHeaderMeta({
-        fieldCount: Object.keys(settings).length,
-        status,
-        dirtyCount,
-        sourceDirty: false,
-        errorCount: 0,
-      }),
-    [dirtyCount, settings, status]
+    handledRequestedFieldRef.current = requestedFieldEntry.fieldId;
+    localStorage.setItem(CONFIG_MODE_STORAGE_KEY, 'visual');
+    jumpToField(requestedFieldEntry);
+
+    const nextSearchParams = new URLSearchParams(location.search);
+    nextSearchParams.delete('field');
+    const nextSearch = nextSearchParams.toString();
+    void navigate(
+      {
+        pathname: location.pathname,
+        search: nextSearch ? `?${nextSearch}` : '',
+        hash: location.hash,
+      },
+      { replace: true }
+    );
+  }, [
+    jumpToField,
+    location.hash,
+    location.pathname,
+    location.search,
+    navigate,
+    requestedFieldEntry,
+  ]);
+
+  const errorCounts = useMemo(
+    () => countSectionErrors(visualValidationErrors, visualHasPayloadValidationErrors),
+    [visualHasPayloadValidationErrors, visualValidationErrors]
   );
+  const dirtyTabs = useMemo(() => resolveDirtyTabs(visualDirtyFields), [visualDirtyFields]);
+  const totalErrors = useMemo(
+    () => countTotalErrors(visualValidationErrors, visualHasPayloadValidationErrors),
+    [visualHasPayloadValidationErrors, visualValidationErrors]
+  );
+
+  const status = resolveStatus({
+    disconnected: disableControls,
+    loading: doc.loading,
+    loadFailed: Boolean(doc.error),
+    yamlError: hasVisualModeError,
+    validationBlocked: hasVisualValidationErrors,
+    saving: doc.saving,
+    dirty: doc.isDirty,
+  });
+  const headerMeta = buildHeaderMeta({
+    fieldCount: CONFIG_FIELD_COUNT,
+    status,
+    dirtyCount: visualDirtyFields.size,
+    sourceDirty: doc.sourceDirty,
+    errorCount: mode === 'visual' ? totalErrors : 0,
+  });
+
+  const saveDisabled =
+    disableControls ||
+    doc.loading ||
+    doc.saving ||
+    !doc.isDirty ||
+    doc.diffModalOpen ||
+    hasVisualModeError ||
+    hasVisualValidationErrors;
+
+  const sectionProps = {
+    values: visualValues,
+    validationErrors: visualValidationErrors,
+    disabled:
+      disableControls || doc.loading || doc.saving || doc.diffModalOpen || doc.recoveryRequired,
+    animateIn: animateCards,
+    onChange: setVisualValues,
+  };
+
+  const renderActiveSection = () => {
+    switch (activeSection) {
+      case 'common':
+        return <SectionCommon {...sectionProps} />;
+      case 'connectivity':
+        return <SectionConnectivity {...sectionProps} />;
+      case 'network':
+        return <SectionNetwork {...sectionProps} />;
+      case 'logging':
+        return <SectionLogging {...sectionProps} />;
+      case 'streaming':
+        return <SectionStreaming {...sectionProps} />;
+      case 'advanced':
+        return <SectionAdvanced {...sectionProps} />;
+      case 'payload':
+        return <SectionPayload {...sectionProps} />;
+    }
+  };
 
   return (
     <div className={styles.page} ref={revealRef}>
-      <div data-reveal>
-        <ConfigHeader
-          meta={headerMeta}
-          reloadDisabled={disabled || loading || savingKey !== null}
-          reloading={loading}
-          onReload={() => void loadSettings()}
-          extraActions={
-            snapshot ? (
-              <span className={styles.encryptionBadge}>
-                {t(
-                  snapshot.encrypted
-                    ? 'config_management.settings.encrypted'
-                    : 'config_management.settings.not_encrypted'
-                )}
-              </span>
-            ) : null
-          }
-        />
-      </div>
+      <ConfigHeader
+        meta={headerMeta}
+        reloadDisabled={doc.loading || doc.saving}
+        reloading={doc.loading}
+        onReload={doc.handleReload}
+      />
 
-      {error && (
+      {doc.error && (
         <div className="error-box" role="alert">
-          {error}
+          {doc.error}
+        </div>
+      )}
+      {!doc.error && visualParseError && (
+        <div className="error-box" role="alert">
+          {t('config_management.visual_mode_unavailable_detail', { message: visualParseError })}
         </div>
       )}
 
-      <div className={styles.panel}>
-        <div data-reveal>
-          <SettingsEditor
-            settings={settings}
-            envOnly={envOnly}
-            definitions={snapshot?.definitions ?? {}}
-            drafts={drafts}
-            savingKey={savingKey}
-            disabled={disabled || loading}
-            onDraftChange={handleDraftChange}
-            onSaveAll={() => void handleSaveAll()}
-            onReset={() => setDrafts({})}
-          />
-        </div>
-        <div data-reveal>
-          <ImportExportCard
-            exportText={exportText}
-            importText={importText}
-            exporting={exporting}
-            importing={importing}
-            disabled={disabled || loading || savingKey !== null}
-            onExport={() => void handleExport()}
-            onImport={() => void handleImport()}
-            onImportTextChange={setImportText}
-          />
-        </div>
+      <div className={styles.toolbar} data-reveal>
+        <ConfigSearch disabled={disableControls || doc.loading} onJump={jumpToField} />
       </div>
+
+      <div className={styles.tabsRow} data-reveal>
+        <ConfigTabs
+          active={activeSection}
+          errorCounts={errorCounts}
+          dirtyTabs={dirtyTabs}
+          disabled={doc.saving || doc.loading}
+          onChange={handleSectionChange}
+        />
+      </div>
+      <div
+        className={styles.panel}
+        role="tabpanel"
+        id={configPanelDomId(activeSection)}
+        aria-labelledby={configTabDomId(activeSection)}
+      >
+        {renderActiveSection()}
+      </div>
+
+      <FloatingSaveBar
+        visible={isCurrentLayer && doc.isDirty}
+        statusText={t(
+          doc.recoveryRequired
+            ? 'config_management.precise_save_recovery_required'
+            : isMobile
+              ? status.shortLabelKey
+              : status.labelKey
+        )}
+        statusTone={status.tone}
+        saving={doc.saving}
+        saveDisabled={saveDisabled}
+        discardDisabled={doc.loading || doc.saving}
+        onSave={doc.handleSave}
+        onDiscard={doc.handleDiscard}
+      />
+
+      <DiffModal
+        open={doc.diffModalOpen}
+        original={doc.serverYaml}
+        modified={doc.mergedYaml}
+        onConfirm={doc.handleConfirmSave}
+        onCancel={doc.closeDiff}
+        loading={doc.saving}
+      />
     </div>
   );
 }

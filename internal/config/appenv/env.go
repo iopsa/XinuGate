@@ -29,6 +29,7 @@ type Settings struct {
 	TrustProxy      bool
 	TrustedProxies  string
 	LogLevel        string
+	LogLevelSet     bool
 	EncryptionKey   string
 }
 
@@ -76,6 +77,7 @@ func Load() (*Settings, error) {
 	}
 
 	_, portSet := value("PORT", fileVars)
+	_, logLevelSet := value("LOG_LEVEL", fileVars)
 	settings := &Settings{
 		Port:            envInt(valueOrDefault("PORT", fileVars, "20128")),
 		PortSet:         portSet,
@@ -90,6 +92,7 @@ func Load() (*Settings, error) {
 		TrustProxy:      envBool(valueOrDefault("TRUST_PROXY", fileVars, "false")),
 		TrustedProxies:  valueOrDefault("TRUSTED_PROXIES", fileVars, ""),
 		LogLevel:        strings.ToLower(valueOrDefault("LOG_LEVEL", fileVars, "info")),
+		LogLevelSet:     logLevelSet,
 		EncryptionKey:   valueOrDefault("ENCRYPTION_KEY", fileVars, ""),
 	}
 	if settings.Port <= 0 || settings.Port > 65535 {

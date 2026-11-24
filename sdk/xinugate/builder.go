@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	configaccess "xinugate/internal/access/config_access"
+	"xinugate/internal/configsource"
 	"xinugate/internal/gateway"
 	"xinugate/internal/pluginhost"
 	"xinugate/internal/providers/helps"
@@ -28,6 +29,9 @@ type Builder struct {
 
 	// configPath is the path to the configuration file.
 	configPath string
+
+	// configSource optionally backs the full configuration document.
+	configSource configsource.Source
 
 	// tokenProvider handles loading token-based clients.
 	tokenProvider TokenClientProvider
@@ -131,6 +135,12 @@ func (b *Builder) WithConfig(cfg *config.Config) *Builder {
 //   - *Builder: The builder instance for method chaining
 func (b *Builder) WithConfigPath(path string) *Builder {
 	b.configPath = path
+	return b
+}
+
+// WithConfigSource selects a non-file source for the full config document.
+func (b *Builder) WithConfigSource(source configsource.Source) *Builder {
+	b.configSource = source
 	return b
 }
 
@@ -269,7 +279,11 @@ func (b *Builder) Build() (*Service, error) {
 
 	watcherFactory := b.watcherFactory
 	if watcherFactory == nil {
-		watcherFactory = defaultWatcherFactory
+		if b.configSource != nil {
+			watcherFactory = defaultWatcherFactoryWithSource(b.configSource)
+		} else {
+			watcherFactory = defaultWatcherFactory
+		}
 	}
 
 	authManager := b.authManager
@@ -326,6 +340,7 @@ func (b *Builder) Build() (*Service, error) {
 		pluginInterceptorHost: b.pluginInterceptorHost,
 		cfg:                   b.cfg.CloneForRuntime(),
 		configPath:            b.configPath,
+		configSource:          b.configSource,
 		tokenProvider:         tokenProvider,
 		apiKeyProvider:        apiKeyProvider,
 		watcherFactory:        watcherFactory,

@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	log "github.com/sirupsen/logrus"
 )
 
 // Info describes the credentials produced during first-run bootstrap.
@@ -21,8 +23,10 @@ type Info struct {
 
 // Bootstrap creates the data directory and database, seeds settings and
 // credentials, imports a legacy configuration when present, and returns the
-// information needed for the one-time first-run message.
-func Bootstrap(s *Settings, legacyDir string) (*Store, *Info, error) {
+// information needed for the one-time first-run message. When quarantineLegacy
+// is true, an imported config.yaml is renamed aside so the runtime has no
+// config file left in the data directory.
+func Bootstrap(s *Settings, legacyDir string, quarantineLegacy ...bool) (*Store, *Info, error) {
 	if err := os.MkdirAll(filepath.Join(s.DataDir, "db"), 0o700); err != nil {
 		return nil, nil, fmt.Errorf("create data directory: %w", err)
 	}
@@ -47,13 +51,31 @@ func Bootstrap(s *Settings, legacyDir string) (*Store, *Info, error) {
 	}
 	info.Migration = summary
 
-	// Keep a minimal config file for the legacy file watcher on a fresh install.
-	legacyPath := filepath.Join(s.DataDir, "config.yaml")
-	if _, statErr := os.Stat(legacyPath); os.IsNotExist(statErr) {
-		content := fmt.Sprintf("port: %d\nauth-dir: %s\n", s.Port, filepath.Join(s.DataDir, "auths"))
-		if errWrite := os.WriteFile(legacyPath, []byte(content), 0o600); errWrite != nil {
+	// SQLite is the authoritative configuration document. Import an existing
+	// legacy config.yaml once, otherwise seed a minimal document. No runtime
+	// config file is written anymore.
+	if _, _, ok, errGet := store.ConfigDocument(ctx); errGet != nil {
+		_ = store.Close()
+		return nil, nil, errGet
+	} else if !ok {
+		legacyPath := filepath.Join(legacyDir, "config.yaml")
+		var content []byte
+		importedLegacy := false
+		if data, errRead := os.ReadFile(legacyPath); errRead == nil {
+			content = data
+			importedLegacy = true
+		} else if !os.IsNotExist(errRead) {
 			_ = store.Close()
-			return nil, nil, fmt.Errorf("create initial config: %w", errWrite)
+			return nil, nil, fmt.Errorf("read legacy config: %w", errRead)
+		} else {
+			content = []byte(fmt.Sprintf("port: %d\nauth-dir: %q\n", s.Port, filepath.Join(s.DataDir, "auths")))
+		}
+		if errSet := store.SetConfigDocument(ctx, content); errSet != nil {
+			_ = store.Close()
+			return nil, nil, fmt.Errorf("seed config document: %w", errSet)
+		}
+		if importedLegacy && len(quarantineLegacy) > 0 && quarantineLegacy[0] {
+			quarantineImportedConfig(legacyPath)
 		}
 	}
 
@@ -71,7 +93,13 @@ func Bootstrap(s *Settings, legacyDir string) (*Store, *Info, error) {
 		seeded["credentials_encryption"] = "aes-gcm"
 	}
 	for key, value := range seeded {
-		if errSet := store.SetSetting(ctx, key, value); errSet != nil {
+		var errSet error
+		if key == "credentials_encryption" {
+			errSet = store.SetSetting(ctx, key, value)
+		} else {
+			errSet = store.SetSettingIfMissing(ctx, key, value)
+		}
+		if errSet != nil {
 			_ = store.Close()
 			return nil, nil, fmt.Errorf("seed setting %s: %w", key, errSet)
 		}
@@ -123,6 +151,23 @@ func Bootstrap(s *Settings, legacyDir string) (*Store, *Info, error) {
 		return nil, nil, err
 	}
 	return store, info, nil
+}
+
+// quarantineImportedConfig moves an imported config.yaml aside. The original
+// is already backed up by MigrateLegacy; renaming is best effort and never
+// fails bootstrap, because SQLite is now the authoritative document.
+func quarantineImportedConfig(path string) {
+	targets := []string{
+		path + ".imported",
+		path + ".imported-" + time.Now().UTC().Format("20060102-150405"),
+	}
+	for _, target := range targets {
+		if errRename := os.Rename(path, target); errRename == nil {
+			log.WithFields(log.Fields{"from": path, "to": target}).Info("legacy config quarantined after SQLite import")
+			return
+		}
+	}
+	log.WithField("path", path).Warn("failed to quarantine imported legacy config; SQLite remains authoritative")
 }
 
 // RandomToken returns a 32-byte random hex token.

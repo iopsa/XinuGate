@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"xinugate/internal/configsource"
 	"xinugate/internal/gateway"
 	"xinugate/internal/home"
 	"xinugate/internal/homeplugins"
@@ -53,6 +54,9 @@ type Service struct {
 
 	// configPath is the path to the configuration file.
 	configPath string
+
+	// configSource optionally backs the full configuration document.
+	configSource configsource.Source
 
 	// tokenProvider handles loading token-based clients.
 	tokenProvider TokenClientProvider

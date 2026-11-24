@@ -17,6 +17,7 @@ class ApiClient {
   private instance: AxiosInstance;
   private apiBase: string = '';
   private managementKey: string = '';
+  private connectionRevision: number = 0;
 
   constructor() {
     this.instance = axios.create({
@@ -33,6 +34,7 @@ class ApiClient {
   setConfig(config: ApiClientConfig): void {
     this.apiBase = computeApiUrl(config.apiBase);
     this.managementKey = config.managementKey;
+    this.connectionRevision += 1;
 
     if (config.timeout) {
       this.instance.defaults.timeout = config.timeout;
@@ -207,6 +209,12 @@ class ApiClient {
 
   async getRaw(url: string, config?: AxiosRequestConfig): Promise<AxiosResponse> {
     return this.instance.get(url, config);
+  }
+
+  // A local token that changes when the gateway connection changes. The
+  // config save flow uses it to drop stale preview operations.
+  getConnectionRevision(): number {
+    return this.connectionRevision;
   }
 
 

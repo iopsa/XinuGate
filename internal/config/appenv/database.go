@@ -124,6 +124,55 @@ var schemaStatements = []string{
 		expires_at TEXT NOT NULL DEFAULT '',
 		data TEXT NOT NULL DEFAULT ''
 	)`,
+	`CREATE TABLE IF NOT EXISTS config_documents (
+		id INTEGER PRIMARY KEY CHECK (id = 1),
+		data TEXT NOT NULL,
+		revision INTEGER NOT NULL DEFAULT 1,
+		updated_at TEXT NOT NULL
+	)`,
+	// Bump the revision when tools edit the document directly in SQLite. The
+	// trigger only changes revision/updated_at, so it cannot recurse.
+	`CREATE TRIGGER IF NOT EXISTS config_documents_bump_revision
+		AFTER UPDATE OF data ON config_documents
+		BEGIN
+			UPDATE config_documents
+				SET revision = OLD.revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				WHERE id = NEW.id;
+		END`,
+	// External GUI tools often rewrite rows with INSERT OR REPLACE, which fires
+	// INSERT rather than UPDATE. Bump the revision there too so the watcher does
+	// not miss the edit.
+	`CREATE TRIGGER IF NOT EXISTS config_documents_bump_revision_insert
+		AFTER INSERT ON config_documents
+		BEGIN
+			UPDATE config_documents
+				SET revision = NEW.revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				WHERE id = NEW.id;
+		END`,
+	// Settings are also part of the authoritative runtime configuration. Bump the
+	// document revision when tools edit settings rows directly so the config
+	// watcher notices them without an application restart.
+	`CREATE TRIGGER IF NOT EXISTS settings_bump_config_revision_insert
+		AFTER INSERT ON settings
+		BEGIN
+			UPDATE config_documents
+				SET revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				WHERE id = 1;
+		END`,
+	`CREATE TRIGGER IF NOT EXISTS settings_bump_config_revision_update
+		AFTER UPDATE ON settings
+		BEGIN
+			UPDATE config_documents
+				SET revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				WHERE id = 1;
+		END`,
+	`CREATE TRIGGER IF NOT EXISTS settings_bump_config_revision_delete
+		AFTER DELETE ON settings
+		BEGIN
+			UPDATE config_documents
+				SET revision = revision + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+				WHERE id = 1;
+		END`,
 }
 
 // additionalColumns lists columns added by later releases. Never remove or
@@ -186,6 +235,17 @@ func (s *Store) SetSetting(ctx context.Context, key, value string) error {
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
 		key, value, time.Now().UTC().Format(time.RFC3339))
 	return err
+}
+
+// SetSettingIfMissing writes a setting only when the key is absent. Bootstrap
+// metadata should not overwrite values a user may have edited in SQLite.
+func (s *Store) SetSettingIfMissing(ctx context.Context, key, value string) error {
+	if _, ok, err := s.GetSetting(ctx, key); err != nil {
+		return err
+	} else if ok {
+		return nil
+	}
+	return s.SetSetting(ctx, key, value)
 }
 
 // AllSettings returns every setting as a map.

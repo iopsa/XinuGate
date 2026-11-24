@@ -151,44 +151,47 @@ func managementSecretKeyPath(data []byte) []string {
 	return []string{"remote-management", "secret-key"}
 }
 
+// emptyOptionalConfig returns the deterministic empty config used when an
+// optional config document is missing, empty, or invalid.
+func emptyOptionalConfig() *Config {
+	cfg := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
+	cfg.NormalizePluginsConfig()
+	cfg.NormalizeClaudeConfig()
+	return cfg
+}
+
 // LoadConfigOptional reads YAML from configFile.
 // If optional is true and the file is missing, it returns an empty Config.
 // If optional is true and the file is empty or invalid, it returns an empty Config.
 func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
-	// Read the entire configuration file into memory.
 	data, err := os.ReadFile(configFile)
 	if err != nil {
-		if optional {
-			if os.IsNotExist(err) || errors.Is(err, syscall.EISDIR) {
-				// Missing and optional: return empty config (cloud deploy standby).
-				cfg := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
-				cfg.NormalizePluginsConfig()
-				cfg.NormalizeClaudeConfig()
-				return cfg, nil
-			}
+		if optional && (os.IsNotExist(err) || errors.Is(err, syscall.EISDIR)) {
+			return emptyOptionalConfig(), nil
 		}
 		return nil, fmt.Errorf("failed to read config file: %w", err)
 	}
+	return LoadConfigBytes(data, optional, func(updated []byte) error {
+		return os.WriteFile(configFile, updated, 0600)
+	})
+}
 
-	// In cloud deploy mode (optional=true), if file is empty or contains only whitespace, return empty config.
+// LoadConfigBytes parses a configuration document held in memory. writeBack is
+// called when loading needs to normalize or re-hash the source document; it may
+// be nil when the caller only wants a parsed config.
+func LoadConfigBytes(data []byte, optional bool, writeBack func([]byte) error) (*Config, error) {
 	if optional && len(bytes.TrimSpace(data)) == 0 {
-		cfg := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
-		cfg.NormalizePluginsConfig()
-		cfg.NormalizeClaudeConfig()
-		return cfg, nil
+		return emptyOptionalConfig(), nil
 	}
 
 	if errValidate := validateCredentialWeightYAML(data); errValidate != nil {
 		if optional {
-			cfgOptional := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
-			cfgOptional.NormalizePluginsConfig()
-			cfgOptional.NormalizeClaudeConfig()
-			return cfgOptional, nil
+			return emptyOptionalConfig(), nil
 		}
 		return nil, errValidate
 	}
 
-	// Unmarshal the YAML data into the Config struct.
+	current := append([]byte(nil), data...)
 	var cfg Config
 	// Set defaults before unmarshal so that absent keys keep defaults.
 	cfg.Host = "" // Default empty: binds to all interfaces (IPv4 + IPv6)
@@ -209,13 +212,9 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 	cfg.Discovery.Subtypes = []string{"_chat-completions", "_responses", "_messages", "_generate-content", "_interactions"}
 	cfg.RemoteManagement.PanelGitHubRepository = DefaultPanelGitHubRepository
 	cfg.CredentialInFlight = DefaultCredentialInFlightConfig()
-	if err = yaml.Unmarshal(data, &cfg); err != nil {
+	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		if optional {
-			// In cloud deploy mode, if YAML parsing fails, return empty config instead of error.
-			cfgOptional := &Config{CredentialInFlight: DefaultCredentialInFlightConfig()}
-			cfgOptional.NormalizePluginsConfig()
-			cfgOptional.NormalizeClaudeConfig()
-			return cfgOptional, nil
+			return emptyOptionalConfig(), nil
 		}
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
@@ -249,9 +248,16 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 		}
 		cfg.RemoteManagement.SecretKey = hashed
 
-		// Persist the hashed value back to the config file to avoid re-hashing on next startup.
-		// Preserve YAML comments and ordering; update only the nested key.
-		_ = SaveConfigPreserveCommentsUpdateNestedScalar(configFile, managementSecretKeyPath(data), hashed)
+		// Persist the hashed value back to the document so the next load does not
+		// hash it again. Preserve comments and ordering; update only the nested key.
+		if updated, errUpdate := updateNestedScalarYAML(current, managementSecretKeyPath(data), hashed); errUpdate == nil {
+			if writeBack != nil {
+				if errWrite := writeBack(updated); errWrite != nil {
+					return nil, fmt.Errorf("persist hashed management key: %w", errWrite)
+				}
+			}
+			current = updated
+		}
 	}
 
 	cfg.RemoteManagement.PanelGitHubRepository = strings.TrimSpace(cfg.RemoteManagement.PanelGitHubRepository)
@@ -342,16 +348,12 @@ func LoadConfigOptional(configFile string, optional bool) (*Config, error) {
 
 	// Only conflicting legacy fields are removed on load. A legacy-only document
 	// stays legacy until a v8 configuration write explicitly migrates it.
-	current, errRead := os.ReadFile(configFile)
-	if errRead != nil {
-		return nil, errRead
-	}
 	cleaned, changed, errLayout := NormalizeConfigLayout(current, false)
 	if errLayout != nil {
 		return nil, errLayout
 	}
-	if changed {
-		if errWrite := os.WriteFile(configFile, cleaned, 0600); errWrite != nil {
+	if changed && writeBack != nil {
+		if errWrite := writeBack(cleaned); errWrite != nil {
 			return nil, fmt.Errorf("clean conflicting config fields: %w", errWrite)
 		}
 	}

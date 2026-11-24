@@ -95,8 +95,15 @@ The compose file reads `.env` and mounts `DATA_DIR` as a volume, so your databas
 | `xinugate version` | Print the installed version |
 | `xinugate update` | Update to the latest release |
 | `xinugate service install\|uninstall\|start\|stop\|restart\|status` | Manage the OS service |
+| `xinugate config get [path]` | Read the SQLite config document or one path |
+| `xinugate config set <path> <value>` | Update one scalar path in the config document |
+| `xinugate config edit` | Edit the config document with `$EDITOR` (validates on save) |
 
 ## Configuration
+
+The effective configuration is the document stored in SQLite (`$DATA_DIR/db/data.sqlite`, table `config_documents`). It is edited through the Web UI, the management API, or `xinugate config`; a fresh install never creates a runtime `config.yaml`.
+
+Environment variables are only bootstrap overrides needed before the database can be opened, plus explicit overrides that always win at startup: `DATA_DIR`, `DB_PATH`, `ENCRYPTION_KEY`, `INITIAL_PASSWORD`, `PORT`, `XINUGATE_API_KEY`, and the optional `HOST`, `TRUSTED_PROXIES`, `LOG_LEVEL`, proxy flags and `MANAGEMENT_PASSWORD`. Everything else belongs in the config document.
 
 Every unprefixed variable also accepts a `XINUGATE_` prefix (for example, `PORT` and `XINUGATE_PORT`). When both are set, the **unprefixed** value wins.
 
@@ -114,7 +121,9 @@ Every unprefixed variable also accepts a `XINUGATE_` prefix (for example, `PORT`
 | `LOG_LEVEL` | `info` | Log verbosity |
 | `XINUGATE_ENCRYPTION_KEY` | empty | Optional encryption at rest |
 
-Data is stored in `$DATA_DIR/db/data.sqlite`. Back up this file together with your `.env`.
+Data is stored in `$DATA_DIR/db/data.sqlite`. Back up this file together with your `.env`. A legacy `config.yaml` found in `DATA_DIR` is imported once and renamed to `config.yaml.imported`; the original is also copied to a `backup-migration-<timestamp>` directory before quota/credential import.
+
+Direct `sqlite3` edits work when `ENCRYPTION_KEY` is empty. With encryption enabled, use `xinugate config get/set/edit` or the management API so the encryption key and validation are applied.
 
 If `XINUGATE_ENCRYPTION_KEY` is empty, stored credentials are **not protected at rest**: anyone who can read the database can read them as plain text. Set a strong key before adding real credentials, and back up that key — losing it makes existing credentials unreadable. Encryption does not protect process memory or unsecured backups.
 

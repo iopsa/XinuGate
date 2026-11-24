@@ -634,6 +634,29 @@ func normalizeConfigLayout(data []byte, migrate bool) ([]byte, bool, []ArchivedV
 	return out, true, commented, err
 }
 
+// ResolveDocumentPath maps a canonical v8 path to the path used by the given
+// document. Legacy documents keep their historical keys so targeted edits stay
+// visible to the runtime parser; v8 documents use the canonical path as-is.
+func ResolveDocumentPath(data []byte, path string) []string {
+	parts := strings.Split(path, ".")
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil || len(doc.Content) == 0 || !IsV8ConfigLayout(doc.Content[0]) {
+		for _, candidate := range allV8ConfigPaths() {
+			if candidate.current == path {
+				return strings.Split(candidate.old, ".")
+			}
+		}
+	}
+	return parts
+}
+
+func allV8ConfigPaths() []configPath {
+	paths := make([]configPath, 0, len(v8Paths)+len(v8StructPaths)+len(v8Aliases))
+	paths = append(paths, v8Paths...)
+	paths = append(paths, v8StructPaths...)
+	return append(paths, v8Aliases...)
+}
+
 // IsV8ConfigLayout identifies a validated document by its version or v8 paths.
 // Roots shared with the legacy runtime schema do not alone indicate v8.
 func IsV8ConfigLayout(root *yaml.Node) bool {

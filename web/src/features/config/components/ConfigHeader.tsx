@@ -5,16 +5,19 @@ import type { HeaderMetaSegment } from '../uiState';
 import styles from './ConfigHeader.module.scss';
 
 export type ConfigHeaderProps = {
-
+  /** ▍mono meta uiState.buildHeaderMeta  */
   meta: HeaderMetaSegment[];
   reloadDisabled: boolean;
   reloading: boolean;
   onReload: () => void;
-
+  /**  ModeSwitch  nullModeSwitch  tabs  */
   extraActions?: ReactNode;
 };
 
-
+/**
+ *  + ▍mono  meta  +  ghost
+ *  ——  FloatingSaveBar  dirty 
+ */
 export function ConfigHeader({
   meta,
   reloadDisabled,

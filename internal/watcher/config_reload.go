@@ -3,15 +3,17 @@
 package watcher
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"os"
 	"reflect"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 	"xinugate/internal/config"
+	"xinugate/internal/config/appenv"
+	"xinugate/internal/configsource"
 	"xinugate/internal/util"
 	"xinugate/internal/watcher/diff"
 
@@ -43,64 +45,99 @@ func (w *Watcher) scheduleConfigReload() {
 	})
 }
 
-// ReloadConfigIfChanged runs the same config reload path used by filesystem events.
-func (w *Watcher) ReloadConfigIfChanged() {
-	if w == nil {
-		return
+// configFingerprint combines the config document bytes with the SQLite settings
+// digest, so a settings-only edit is treated as a real configuration change.
+func (w *Watcher) configFingerprint(src configsource.Source) (string, error) {
+	data, err := src.Read()
+	if err != nil {
+		return "", err
 	}
-	w.reloadConfigIfChanged()
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:])
+	if sqliteSource, ok := src.(*configsource.SQLite); ok && sqliteSource.Store != nil {
+		settingsHash, errSettings := sqliteSource.Store.SettingsFingerprint(context.Background())
+		if errSettings != nil {
+			return "", errSettings
+		}
+		combined := sha256.Sum256([]byte(hash + "|" + settingsHash))
+		hash = hex.EncodeToString(combined[:])
+	}
+	return hash, nil
 }
 
-func (w *Watcher) reloadConfigIfChanged() {
+// ReloadConfigIfChanged runs the same config reload path used by filesystem events.
+func (w *Watcher) ReloadConfigIfChanged() bool {
+	if w == nil {
+		return false
+	}
+	return w.reloadConfigIfChanged()
+}
+
+func (w *Watcher) reloadConfigIfChanged() bool {
 	// File events and post-save reloads may arrive together; an older read must
 	// not apply after a newer one.
 	w.configApplyMu.Lock()
 	defer w.configApplyMu.Unlock()
 
-	data, err := os.ReadFile(w.configPath)
+	src := w.source()
+	if src == nil {
+		return false
+	}
+	newHash, err := w.configFingerprint(src)
 	if err != nil {
-		log.Errorf("failed to read config file for hash check: %v", err)
-		return
+		log.Errorf("failed to fingerprint config source: %v", err)
+		return false
 	}
-	if len(data) == 0 {
-		log.Debugf("ignoring empty config file write event")
-		return
-	}
-	sum := sha256.Sum256(data)
-	newHash := hex.EncodeToString(sum[:])
 
 	w.clientsMutex.RLock()
 	currentHash := w.lastConfigHash
 	w.clientsMutex.RUnlock()
 
 	if currentHash != "" && currentHash == newHash {
-		log.Debugf("config file content unchanged (hash match), skipping reload")
-		return
+		log.Debugf("config content unchanged (hash match), skipping reload")
+		return true
 	}
-	log.Infof("config file changed, reloading: %s", w.configPath)
-	if w.reloadConfig() {
-		// Record the bytes the reload actually parsed, not the change-check read or a
-		// later re-read: a write landing between them must not count as applied. A
-		// write-back during load only costs one extra reload.
-		w.clientsMutex.Lock()
-		appliedHash := newHash
-		if w.config != nil && w.config.SourceHash != "" {
-			appliedHash = w.config.SourceHash
-		}
-		w.lastConfigHash = appliedHash
-		w.clientsMutex.Unlock()
-		w.persistConfigAsync()
+	log.Infof("config changed, reloading: %s", w.configPath)
+	if !w.reloadConfig() {
+		return false
 	}
+	// Record the fingerprint that was actually applied. A failed reload leaves
+	// the old hash in place so the poller can retry the same revision.
+	w.clientsMutex.Lock()
+	appliedHash := newHash
+	if w.config != nil && w.config.SourceHash != "" && src.Kind() == configsource.KindFile {
+		appliedHash = w.config.SourceHash
+	}
+	w.lastConfigHash = appliedHash
+	w.clientsMutex.Unlock()
+	w.persistConfigAsync()
+	return true
 }
 
 func (w *Watcher) reloadConfig() bool {
 	log.Debug("=========================== CONFIG RELOAD ============================")
 	log.Debugf("starting config reload from: %s", w.configPath)
 
-	newConfig, errLoadConfig := loadConfigFileFunc(w.configPath)
+	src := w.source()
+	var newConfig *config.Config
+	var errLoadConfig error
+	if src != nil && src.Kind() != configsource.KindFile {
+		newConfig, errLoadConfig = configsource.Load(src, false)
+	} else {
+		newConfig, errLoadConfig = loadConfigFileFunc(w.configPath)
+	}
 	if errLoadConfig != nil {
 		log.Errorf("failed to reload config: %v", errLoadConfig)
 		return false
+	}
+
+	// SQLite-backed settings are source of truth for the fields they own. Apply
+	// them on every reload so settings edits take effect like direct document
+	// edits, instead of only at startup.
+	if sqliteSource, ok := src.(*configsource.SQLite); ok && sqliteSource.Store != nil {
+		if errApply := appenv.ApplyToConfig(context.Background(), sqliteSource.Store, newConfig); errApply != nil {
+			log.Errorf("failed to apply SQLite settings during config reload: %v", errApply)
+		}
 	}
 
 	resolvedNewAuthDir := ""

@@ -1,5 +1,5 @@
-
-
+//  UI localStorage 
+//  tests/configUiState.test.ts 
 
 import type { VisualConfigValidationErrors } from '@/types/visualConfig';
 import {
@@ -13,10 +13,10 @@ import {
 } from './constants';
 import { CONFIG_FIELD_SEARCH_INDEX, type VisualSectionId } from './searchIndex';
 
-
+/**  meta N  */
 export const CONFIG_FIELD_COUNT = CONFIG_FIELD_SEARCH_INDEX.length;
 
-
+/** = useVisualConfig dirtyFields → fieldId  */
 const VALUE_KEY_TO_FIELD_ID: ReadonlyMap<string, string> = (() => {
   const map = new Map<string, string>();
   for (const [fieldId, valueKeys] of Object.entries(FIELD_VALUE_KEYS)) {
@@ -31,12 +31,12 @@ const FIELD_ID_TO_SECTION: ReadonlyMap<string, VisualSectionId> = new Map(
 
 const COMMON_FIELD_ID_SET: ReadonlySet<string> = new Set<string>(COMMON_FIELD_IDS);
 
-
+/**  tab  tab  */
 const COMMON_VALUE_KEYS: ReadonlySet<string> = new Set(
   COMMON_FIELD_IDS.flatMap((fieldId) => [...(FIELD_VALUE_KEYS[fieldId] ?? [])])
 );
 
-
+/**  →  tabs common  */
 export function resolveDirtyTabs(dirtyFields: ReadonlySet<string>): ReadonlySet<ConfigTabId> {
   const tabs = new Set<ConfigTabId>();
   for (const valueKey of dirtyFields) {
@@ -49,7 +49,7 @@ export function resolveDirtyTabs(dirtyFields: ReadonlySet<string>): ReadonlySet<
   return tabs;
 }
 
-
+/**  tab payload  1 */
 export function countSectionErrors(
   validationErrors: VisualConfigValidationErrors | undefined,
   hasPayloadValidationErrors: boolean
@@ -72,7 +72,7 @@ export function countSectionErrors(
   return counts;
 }
 
-
+/**  meta  */
 export function countTotalErrors(
   validationErrors: VisualConfigValidationErrors | undefined,
   hasPayloadValidationErrors: boolean
@@ -95,9 +95,9 @@ export type ConfigStatusTone = 'error' | 'warning' | 'busy' | 'muted' | 'ok';
 
 export type ConfigStatus = {
   key: ConfigStatusKey;
-
+  /**  i18n  */
   labelKey: string;
-
+  /**  i18n validation_blocked  config_management  bug  */
   shortLabelKey: string;
   tone: ConfigStatusTone;
 };
@@ -112,7 +112,7 @@ export type ConfigStatusInput = {
   dirty: boolean;
 };
 
-
+/**  /  getStatusText  */
 export function resolveStatus(input: ConfigStatusInput): ConfigStatus {
   if (input.disconnected) {
     return {
@@ -193,7 +193,10 @@ export type HeaderMetaInput = {
   errorCount: number;
 };
 
-
+/**
+ *  ▍mono meta  Header /
+ * 
+ */
 export function buildHeaderMeta(input: HeaderMetaInput): HeaderMetaSegment[] {
   const segments: HeaderMetaSegment[] = [
     {
@@ -253,15 +256,13 @@ export function buildHeaderMeta(input: HeaderMetaInput): HeaderMetaSegment[] {
   return segments;
 }
 
-
-// Source mode is disabled; always resolve to 'visual'.
-// Source mode is disabled; always resolve to visual.
-export function readSavedMode(_raw: string | null): ConfigEditorMode {
-  return 'visual';
+/** localStorage / */
+export function readSavedMode(raw: string | null): ConfigEditorMode {
+  return raw === 'source' ? 'source' : 'visual';
 }
 
 export function readSavedSection(raw: string | null): ConfigTabId {
   return raw !== null && (CONFIG_TAB_IDS as readonly string[]).includes(raw)
     ? (raw as ConfigTabId)
-    : 'common';
+    : 'connectivity';
 }

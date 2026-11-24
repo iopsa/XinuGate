@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/fsnotify/fsnotify"
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/configsource"
 )
 
 func matchProvider(provider string, targets []string) (string, bool) {
@@ -27,11 +29,20 @@ func matchProvider(provider string, targets []string) (string, bool) {
 }
 
 func (w *Watcher) start(ctx context.Context) error {
-	if errAddConfig := w.watcher.Add(w.configPath); errAddConfig != nil {
-		log.Errorf("failed to watch config file %s: %v", w.configPath, errAddConfig)
-		return errAddConfig
+	src := w.source()
+	if src == nil {
+		return errors.New("no configuration source configured")
 	}
-	log.Debugf("watching config file: %s", w.configPath)
+	if src.Kind() == configsource.KindFile {
+		if errAddConfig := w.watcher.Add(w.configPath); errAddConfig != nil {
+			log.Errorf("failed to watch config file %s: %v", w.configPath, errAddConfig)
+			return errAddConfig
+		}
+		log.Debugf("watching config file: %s", w.configPath)
+	} else {
+		go w.pollConfigSource(ctx, src)
+		log.Debugf("polling config source: %s", src.Kind())
+	}
 
 	w.watchMu.Lock()
 	authDir := w.currentAuthDir()

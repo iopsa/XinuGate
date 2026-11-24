@@ -1,9 +1,9 @@
 package management
 
 import (
+	"bytes"
 	"io"
 	"net/http"
-	"os"
 	"reflect"
 	"strings"
 
@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 	"xinugate/internal/clienterror"
 	"xinugate/internal/config"
+	"xinugate/internal/configsource"
 )
 
 // ConfigV8ContextKey marks operations registered by the v8 API that save configuration.
@@ -27,7 +28,12 @@ const ConfigV8ContextKey = "management.config-v8"
 func (h *Handler) ConfigV8(c *gin.Context) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	raw, err := os.ReadFile(h.configFilePath)
+	src := h.source()
+	if src == nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "read_failed"})
+		return
+	}
+	raw, err := src.Read()
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "read_failed"})
 		return
@@ -55,6 +61,7 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		parts = strings.Split(path, "/")
 	}
 	yamlRequest := strings.HasSuffix(c.FullPath(), "/config.yaml")
+	redactSecrets := yamlRequest && strings.EqualFold(strings.TrimSpace(c.GetHeader("X-Redact-Secrets")), "true")
 	if c.Request.Method == http.MethodGet {
 		config.ProjectV8ConfigAliases(root, strings.Join(parts, "."))
 		if !yamlRequest {
@@ -74,6 +81,30 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		c.Header("Cache-Control", "no-store")
 		c.Header("ETag", configV8ETag(diskHash))
 		if yamlRequest {
+			if redactSecrets {
+				var safeDoc yaml.Node
+				if errUnmarshal := yaml.Unmarshal(data, &safeDoc); errUnmarshal != nil {
+					c.JSON(http.StatusInternalServerError, gin.H{"error": "decode_failed"})
+					return
+				}
+				if len(safeDoc.Content) > 0 {
+					redactConfigV8Secrets(safeDoc.Content[0])
+				}
+				var safe bytes.Buffer
+				encoder := yaml.NewEncoder(&safe)
+				encoder.SetIndent(2)
+				if errEncode := encoder.Encode(&safeDoc); errEncode != nil {
+					_ = encoder.Close()
+					c.JSON(http.StatusInternalServerError, gin.H{"error": "encode_failed"})
+					return
+				}
+				if errClose := encoder.Close(); errClose != nil {
+					c.JSON(http.StatusInternalServerError, gin.H{"error": "encode_failed"})
+					return
+				}
+				c.Data(http.StatusOK, "application/yaml; charset=utf-8", safe.Bytes())
+				return
+			}
 			c.Data(http.StatusOK, "application/yaml; charset=utf-8", data)
 			return
 		}
@@ -150,6 +181,9 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 			}
 			*dst = *update.Content[0]
 		}
+		if redactSecrets {
+			restoreConfigV8Secrets(root, before)
+		}
 	}
 	if err = config.NormalizeV8ConfigAliases(root); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_config", "message": err.Error()})
@@ -198,8 +232,7 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	}
 	// Save the validated canonical tree directly: projecting runtime defaults
 	// back onto it loses explicit nulls, empty maps, and opaque plugin settings.
-	// WriteConfig retains the inode of a mounted configuration file.
-	if err = WriteConfig(h.configFilePath, data); err != nil {
+	if err = configsource.Write(src, data); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write_failed", "message": err.Error()})
 		return
 	}
@@ -209,11 +242,11 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 	config.WarnUnrecognizedV8Sections(finalCommented)
 	// Runtime-only ownership state is never sourced from an uploaded YAML document.
 	next.Home = h.cfg.Home
-	// WriteConfig may normalize the bytes, so report the version actually on
-	// disk. If it cannot be read back, omit the ETag instead of guessing one.
+	// The source may normalize the bytes, so report the version actually
+	// persisted. If it cannot be read back, omit the ETag instead of guessing one.
 	// Like Home, SourceHash keeps its runtime owner and is published by the
 	// reload, so it is not overwritten on next here.
-	if saved, errSaved := os.ReadFile(h.configFilePath); errSaved == nil {
+	if saved, errSaved := src.Read(); errSaved == nil {
 		c.Header("ETag", configV8ETag(config.ComputeSourceHash(saved)))
 	}
 	prevSecretHash := ""
@@ -281,6 +314,122 @@ func splitEntityTagList(field string) []string {
 }
 
 var v8ICEServersPath = []string{"oauth", "providers", "codex", "live-media-relay", "ice-servers"}
+
+// redactedConfigV8Paths are never returned to the source editor. The editor
+// sends a redacted document back with X-Redact-Secrets, and the server restores
+// the authoritative values before validating and persisting it.
+var redactedConfigV8Paths = [][]string{
+	{"management", "secret-key"},
+	{"management", "encryption-key"},
+	{"access", "api-keys"},
+	{"api-keys"},
+	{"server", "github-token"},
+}
+
+func redactConfigV8Secrets(root *yaml.Node) {
+	for _, path := range redactedConfigV8Paths {
+		deleteConfigV8Path(root, path)
+	}
+	redactV8TURNSecrets(root)
+}
+
+func restoreConfigV8Secrets(root, before *yaml.Node) {
+	for _, path := range redactedConfigV8Paths {
+		if old := configV8Node(before, path); old != nil {
+			setConfigV8Path(root, path, cloneConfigV8Node(old))
+		} else {
+			deleteConfigV8Path(root, path)
+		}
+	}
+	restoreV8TURNSecrets(root, before)
+}
+
+func redactV8TURNSecrets(root *yaml.Node) {
+	servers := configV8Node(root, v8ICEServersPath)
+	if servers == nil || servers.Kind != yaml.SequenceNode {
+		return
+	}
+	for _, server := range servers.Content {
+		deleteConfigV8Path(server, []string{"username"})
+		deleteConfigV8Path(server, []string{"credential"})
+	}
+}
+
+// restoreV8TURNSecrets enforces the server-side values for TURN credentials.
+// Matching by URL prevents a client from injecting credentials into a new or
+// renamed server entry.
+func restoreV8TURNSecrets(root, before *yaml.Node) {
+	next := configV8Node(root, v8ICEServersPath)
+	previous := configV8Node(before, v8ICEServersPath)
+	if next == nil || next.Kind != yaml.SequenceNode {
+		return
+	}
+	for _, server := range next.Content {
+		urls := configV8Node(server, []string{"urls"})
+		var newURLs []string
+		if urls == nil || urls.Decode(&newURLs) != nil {
+			newURLs = nil
+		}
+		var matched *yaml.Node
+		if previous != nil && previous.Kind == yaml.SequenceNode {
+			for _, old := range previous.Content {
+				oldURLs := configV8Node(old, []string{"urls"})
+				var previousURLs []string
+				if oldURLs == nil || oldURLs.Decode(&previousURLs) != nil {
+					continue
+				}
+				if reflect.DeepEqual(newURLs, previousURLs) {
+					matched = old
+					break
+				}
+			}
+		}
+		for _, name := range []string{"username", "credential"} {
+			secret := configV8Node(matched, []string{name})
+			if secret == nil {
+				deleteConfigV8Path(server, []string{name})
+				continue
+			}
+			setConfigV8Path(server, []string{name}, cloneConfigV8Node(secret))
+		}
+	}
+}
+
+func setConfigV8Path(root *yaml.Node, parts []string, value *yaml.Node) bool {
+	if root == nil || len(parts) == 0 {
+		return false
+	}
+	for i := 0; i < len(parts)-1; i++ {
+		next := configV8Node(root, []string{parts[i]})
+		if next == nil {
+			root.Content = append(root.Content,
+				&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: parts[i]},
+				&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
+			next = root.Content[len(root.Content)-1]
+		}
+		if next.Kind != yaml.MappingNode {
+			next.Kind = yaml.MappingNode
+			next.Tag = "!!map"
+			next.Content = nil
+		}
+		root = next
+	}
+	key := parts[len(parts)-1]
+	found := false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == key {
+			*root.Content[i+1] = *cloneConfigV8Node(value)
+			found = true
+		}
+	}
+	if found {
+		return true
+	}
+	root.Content = append(root.Content,
+		&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: key},
+		cloneConfigV8Node(value))
+	return true
+}
 
 // JSON reads redact TURN secrets. Preserve omitted credentials when a client
 // writes that JSON back, matching by endpoint rather than array position so a

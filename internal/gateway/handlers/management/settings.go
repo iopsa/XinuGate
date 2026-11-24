@@ -4,13 +4,54 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 	"xinugate/internal/config/appenv"
+	"xinugate/internal/configsource"
 )
 
-// envOnlyKeys are bootstrap settings that can only be changed via ENV and a restart.
-var envOnlyKeys = []string{"port", "host", "bind_addr", "data_dir", "db_path", "log_level", "auto_update", "initial_password", "http_proxy", "https_proxy", "trust_proxy", "trusted_proxies", "encryption_key"}
+// envOnlyKeys are the few bootstrap values that must be known before the
+// config document can be opened. Everything else is editable in SQLite.
+var envOnlyKeys = []string{"port", "data_dir", "db_path", "encryption_key", "initial_password"}
+
+// sqliteDocumentPaths keeps the settings table and the authoritative config
+// document aligned. Editing a SQLite setting also updates its document path.
+var sqliteDocumentPaths = map[string][]string{
+	"debug":                                {"observability", "logs", "debug"},
+	"request_retry":                        {"routing", "retry", "request-retry"},
+	"disable_cooling":                      {"routing", "cooldown", "disable-cooling"},
+	"usage_statistics_enabled":             {"observability", "usage", "usage-statistics-enabled"},
+	"public_models_endpoint":               {"access", "public-models-endpoint"},
+	"shutdown_timeout_seconds":             {"server", "shutdown-timeout"},
+	"auth_dir":                             {"oauth", "auth-dir"},
+	"management_allow_remote":              {"management", "allow-remote"},
+	"management_disable_control_panel":     {"management", "disable-control-panel"},
+	"management_disable_auto_update_panel": {"management", "disable-auto-update-panel"},
+}
+
+// writableSettingKey reports whether a key is a genuine Web-UI-editable
+// setting. Bootstrap metadata, hashes and unknown keys are rejected so a
+// successful write always has a runtime effect.
+func writableSettingKey(key string) bool {
+	_, ok := appenv.KnownSettings[key]
+	return ok
+}
+
+func (h *Handler) syncSettingToDocument(key, value string) {
+	path, ok := sqliteDocumentPaths[key]
+	if !ok {
+		return
+	}
+	src := h.source()
+	if src == nil {
+		return
+	}
+	if err := configsource.UpdateNestedScalar(src, path, value); err != nil {
+		log.WithError(err).WithField("setting", key).Warn("failed to mirror setting into config document")
+	}
+}
 
 // GetSettings returns the SQLite settings together with the effective ENV values.
 func (h *Handler) GetSettings(c *gin.Context) {
@@ -65,10 +106,19 @@ func (h *Handler) PutSetting(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "key and value are required"})
 		return
 	}
+	if pathKey := strings.TrimSpace(c.Param("key")); pathKey != "" && pathKey != req.Key {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "path key and body key differ"})
+		return
+	}
+	if !writableSettingKey(req.Key) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown_or_read_only_setting", "key": req.Key})
+		return
+	}
 	if err := store.SetSetting(context.Background(), req.Key, req.Value); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
+	h.syncSettingToDocument(req.Key, req.Value)
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -99,11 +149,18 @@ func (h *Handler) ImportSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "expected a JSON object of string values"})
 		return
 	}
+	for key := range values {
+		if !writableSettingKey(key) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "unknown_or_read_only_setting", "key": key})
+			return
+		}
+	}
 	for key, value := range values {
 		if err := store.SetSetting(context.Background(), key, value); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
+		h.syncSettingToDocument(key, value)
 	}
 	c.JSON(http.StatusOK, gin.H{"ok": true, "imported": len(values)})
 }

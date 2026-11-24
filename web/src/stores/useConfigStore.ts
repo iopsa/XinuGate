@@ -1,4 +1,7 @@
-
+/**
+ * 
+ *  src/core/config-service.js 
+ */
 
 import { create } from 'zustand';
 import type { Config } from '@/types';
@@ -14,7 +17,7 @@ interface ConfigCache {
 interface ConfigState {
   config: Config | null;
 
-
+  // 
   fetchConfig: (forceRefresh?: boolean) => Promise<Config>;
   updateConfigValue: (section: RawConfigSection, value: unknown) => void;
   clearCache: (section?: RawConfigSection) => void;
@@ -32,12 +35,12 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   config: null,
 
   fetchConfig: async (forceRefresh = false) => {
-
+    // 
     if (!forceRefresh && fullConfigCache && isFullCacheValid()) {
       return fullConfigCache.data;
     }
 
-
+    //  /config  StrictMode 
     if (inFlightConfigRequest) {
       return inFlightConfigRequest.promise;
     }
@@ -48,7 +51,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       inFlightConfigRequest = { id: requestId, promise: requestPromise };
       const data = await requestPromise;
 
-
+      // /
       if (requestId !== configRequestToken) {
         return data;
       }
@@ -65,9 +68,10 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
   updateConfigValue: (section, value) => {
     set((state) => {
-      const raw = { ...(state.config?.raw || {}) };
-      raw[section] = value;
-      const nextConfig: Config = { ...(state.config || {}), raw };
+      // Optimistic values are UI models, not serialized v8 config nodes (provider
+      // rows in particular are not upstream groups). Keep the last server document
+      // intact until the invalidated cache is fetched again.
+      const nextConfig: Config = { ...(state.config || {}) };
 
       switch (section) {
         case 'debug':
@@ -137,18 +141,18 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       return { config: nextConfig };
     });
 
-
+    //  config 
     get().clearCache(section);
   },
 
   clearCache: (section) => {
     fullConfigCache = null;
 
-
+    // “//” in-flight 
     configRequestToken += 1;
     inFlightConfigRequest = null;
 
-
+    //  section “//” config 
     if (!section) {
       set({ config: null });
     }
