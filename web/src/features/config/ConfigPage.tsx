@@ -4,9 +4,9 @@ import { useRevealGroup } from '@/hooks/motion';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { settingsApi, type SettingsSnapshot } from '@/services/api/settings';
 import { buildHeaderMeta, resolveStatus } from './uiState';
-import { changedSettingKeys, formatExportJson, isEnvOnlyKey, parseImportText } from './settingsView';
+import { changedSettingKeys, formatExportJson, parseImportText } from './settingsView';
 import { ConfigHeader } from './components/ConfigHeader';
-import { EnvTable, ImportExportCard, SettingsEditor } from './components/SettingsView';
+import { ImportExportCard, SettingsEditor } from './components/SettingsView';
 import styles from './ConfigPage.module.scss';
 
 // The Config page manages the ENV + SQLite configuration system. SQLite-backed
@@ -30,7 +30,6 @@ export function ConfigPage() {
 
   const disabled = connectionStatus !== 'connected';
   const settings = snapshot?.settings ?? {};
-  const env = snapshot?.env ?? {};
   const envOnly = snapshot?.env_only ?? [];
 
   const loadSettings = useCallback(async () => {
@@ -42,6 +41,7 @@ export function ConfigPage() {
         settings: data?.settings ?? {},
         env: data?.env ?? {},
         env_only: Array.isArray(data?.env_only) ? data.env_only : [],
+        definitions: data?.definitions ?? {},
         encrypted: Boolean(data?.encrypted),
       });
       setDrafts({});
@@ -61,35 +61,6 @@ export function ConfigPage() {
   const handleDraftChange = useCallback((key: string, value: string) => {
     setDrafts((previous) => ({ ...previous, [key]: value }));
   }, []);
-
-  const handleSaveOne = useCallback(
-    async (key: string) => {
-      if (savingKey !== null || isEnvOnlyKey(key, envOnly)) return;
-      const value = drafts[key] ?? settings[key] ?? '';
-      setSavingKey(key);
-      try {
-        await settingsApi.putSetting(key, value);
-        setSnapshot((previous) =>
-          previous
-            ? { ...previous, settings: { ...previous.settings, [key]: value } }
-            : previous
-        );
-        setDrafts((previous) => {
-          const next = { ...previous };
-          delete next[key];
-          return next;
-        });
-        setExportText('');
-        showNotification(t('config_management.settings.save_success', { key }), 'success');
-      } catch (err: unknown) {
-        const message = err instanceof Error ? err.message : '';
-        showNotification(`${t('config_management.settings.save_failed')}: ${message}`, 'error');
-      } finally {
-        setSavingKey(null);
-      }
-    },
-    [drafts, envOnly, savingKey, settings, showNotification, t]
-  );
 
   const handleSaveAll = useCallback(async () => {
     const keys = changedSettingKeys(settings, drafts, envOnly);
@@ -202,17 +173,14 @@ export function ConfigPage() {
           <SettingsEditor
             settings={settings}
             envOnly={envOnly}
+            definitions={snapshot?.definitions ?? {}}
             drafts={drafts}
             savingKey={savingKey}
             disabled={disabled || loading}
             onDraftChange={handleDraftChange}
-            onSave={(key) => void handleSaveOne(key)}
             onSaveAll={() => void handleSaveAll()}
             onReset={() => setDrafts({})}
           />
-        </div>
-        <div data-reveal>
-          <EnvTable env={env} envOnly={envOnly} />
         </div>
         <div data-reveal>
           <ImportExportCard

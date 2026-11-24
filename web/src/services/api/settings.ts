@@ -1,11 +1,21 @@
 import { apiClient } from './client';
 
+// Setting metadata returned by GET /v0/management/settings. Field names match
+// the Go SettingDef struct (no JSON tags are set on the backend).
+export type SettingDefinition = {
+  Type: string;
+  Default: string;
+  Restart: boolean;
+  Description: string;
+};
+
 // Response of GET /v0/management/settings. All URLs passed to apiClient are
 // relative to the management API base already configured in the api client.
 export type SettingsSnapshot = {
   settings: Record<string, string>;
   env: Record<string, string>;
   env_only: string[];
+  definitions?: Record<string, SettingDefinition>;
   encrypted: boolean;
 };
 

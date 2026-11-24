@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { formatCompactNumber, formatPercent } from '../src/utils/format';
-import { getProviderKeyCounts } from '../src/features/dashboard/hooks/useDashboardOverview';
+import {
+  getProviderKeyCounts,
+  providerAccumulatorId,
+} from '../src/features/dashboard/hooks/useDashboardOverview';
 import {
   axisMax,
   niceCeil,
@@ -138,11 +141,24 @@ describe('provider key counts', () => {
   });
 });
 
+describe('providerAccumulatorId', () => {
+  test('merges bare and prefixed compat ids into one node', () => {
+    const merged = new Map<string, string>();
+    expect(providerAccumulatorId('opencodefree', merged)).toBe('opencodefree');
+    expect(providerAccumulatorId('openai-compatible-opencodefree', merged)).toBe('opencodefree');
+    expect(providerAccumulatorId('opencode-free', merged)).toBe('opencodefree');
+    expect(providerAccumulatorId('nous', merged)).toBe('nous');
+    expect(merged.size).toBe(2);
+  });
+});
+
 describe('providerLabel', () => {
   test('uses the brand spelling for known providers', () => {
     expect(providerLabel('xai', 'Unattributed')).toBe('xAI');
     expect(providerLabel('aistudio', 'Unattributed')).toBe('AI Studio');
     expect(providerLabel('gemini-interactions', 'Unattributed')).toBe('Interactions API');
+    expect(providerLabel('opencodefree', 'Unattributed')).toBe('OpenCode (free)');
+    expect(providerLabel('openai-compatible-opencodefree', 'Unattributed')).toBe('OpenCode (free)');
   });
 
   test('falls back to a capitalised id, and localises unknown', () => {

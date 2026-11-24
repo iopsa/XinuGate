@@ -8,7 +8,7 @@
   flex-direction: column;
   gap: 11px;
   padding: 15px 16px;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
   transition:
@@ -54,7 +54,7 @@
   justify-content: center;
   width: 26px;
   height: 26px;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--bg-tertiary) 60%, transparent);
 }
 
@@ -103,7 +103,7 @@
   padding: 12px 10px;
   cursor: pointer;
   border: 1px dashed var(--border-color);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: none;
   color: var(--text-tertiary);
   transition:
@@ -217,7 +217,7 @@
   color: var(--viz-failure);
   background: color-mix(in srgb, var(--viz-failure) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--viz-failure) 32%, transparent);
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   padding: 8px 10px;
   overflow-wrap: anywhere;
 }

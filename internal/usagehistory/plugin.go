@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 
+	"xinugate/internal/liveusage"
 	coreusage "xinugate/sdk/xinugate/usage"
 )
 
@@ -57,5 +58,32 @@ func (p *plugin) HandleUsage(_ context.Context, record coreusage.Record) {
 		CachedTokens:  detail.CachedTokens,
 		OutputTokens:  outputTokens,
 		TotalTokens:   detail.TotalTokens,
+	})
+
+	status := "success"
+	if record.Failed {
+		status = "error"
+	}
+	timestamp := record.RequestedAt.UTC().Format("2006-01-02T15:04:05Z")
+	store.AddDetail(RequestDetail{
+		Timestamp:        timestamp,
+		Provider:         record.Provider,
+		Model:            record.Model,
+		PromptTokens:     uncachedInput + cacheRead + cacheWrite,
+		CompletionTokens: outputTokens,
+		CachedTokens:     cacheRead,
+		Status:           status,
+	})
+
+	// Push the same completion to the live SSE feed so the dashboard's
+	// Recent Requests table updates without waiting for the next poll.
+	liveusage.Default().PushRecent(liveusage.RecentRequest{
+		Timestamp:        timestamp,
+		Provider:         record.Provider,
+		Model:            record.Model,
+		PromptTokens:     uncachedInput + cacheRead + cacheWrite,
+		CompletionTokens: outputTokens,
+		CachedTokens:     cacheRead,
+		Status:           status,
 	})
 }

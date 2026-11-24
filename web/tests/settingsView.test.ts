@@ -2,29 +2,23 @@ import { describe, expect, test } from 'bun:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import i18n from '@/i18n';
-import { EnvTable, ImportExportCard, SettingsEditor } from '@/features/config/components/SettingsView';
+import { ImportExportCard, SettingsEditor } from '@/features/config/components/SettingsView';
 import {
-  buildEnvRows,
+  buildSettingGroups,
   changedSettingKeys,
   draftValue,
   formatExportJson,
+  getSettingControl,
   isDraftChanged,
   isEnvOnlyKey,
+  isInternalSettingKey,
   parseImportText,
+  settingLabel,
 } from '@/features/config/settingsView';
 
 const noop = () => {};
 
 describe('settings view helpers', () => {
-  test('environment rows are sorted and flagged from env_only', () => {
-    const rows = buildEnvRows({ port: '20128', log_level: 'info', host: '0.0.0.0' }, ['port']);
-    expect(rows.map((row) => row.key)).toEqual(['host', 'log_level', 'port']);
-    expect(rows.find((row) => row.key === 'port')?.envOnly).toBe(true);
-    expect(rows.find((row) => row.key === 'host')?.envOnly).toBe(false);
-    expect(isEnvOnlyKey('port', ['port'])).toBe(true);
-    expect(isEnvOnlyKey('port', [])).toBe(false);
-  });
-
   test('draft edits are tracked per key and exclude env-only settings', () => {
     const settings = { port: '20128', 'request-retry': '3' };
     const drafts = { port: '9000', 'request-retry': '5', untouched: 'x' };
@@ -34,6 +28,8 @@ describe('settings view helpers', () => {
     expect(isDraftChanged('host', settings, { host: '0.0.0.0' })).toBe(true);
     expect(isDraftChanged('port', settings, { port: '20128' })).toBe(false);
     expect(changedSettingKeys(settings, drafts, ['port'])).toEqual(['request-retry']);
+    expect(isEnvOnlyKey('port', ['port'])).toBe(true);
+    expect(isEnvOnlyKey('port', [])).toBe(false);
   });
 
   test('import text accepts only a flat object of string values', () => {
@@ -53,6 +49,48 @@ describe('settings view helpers', () => {
   });
 });
 
+describe('grouped settings helpers', () => {
+  const definitions = {
+    debug: { Type: 'bool', Default: 'false', Restart: true, Description: 'Enable debug logging' },
+    request_retry: { Type: 'int', Default: '3', Restart: true, Description: 'Number of upstream retry rounds' },
+  };
+
+  test('groups known settings and hides internal hashes', () => {
+    const settings = {
+      debug: 'false',
+      log_level: 'info',
+      request_retry: '3',
+      initial_password_hash: 'secret-hash',
+      legacy_secret_key_hash: 'secret-hash',
+      bootstrapped_at: '2026-11-23T00:00:00Z',
+      custom_unknown: 'x',
+    };
+    const groups = buildSettingGroups(settings, ['log_level']);
+    const allKeys = groups.flatMap((group) => group.keys);
+
+    expect(groups.map((group) => group.id)).toEqual(['general', 'requests', 'advanced']);
+    expect(allKeys).toContain('debug');
+    expect(allKeys).toContain('request_retry');
+    expect(allKeys).toContain('custom_unknown');
+    expect(allKeys).not.toContain('initial_password_hash');
+    expect(allKeys).not.toContain('legacy_secret_key_hash');
+    expect(allKeys).not.toContain('bootstrapped_at');
+    expect(isInternalSettingKey('initial_password_hash')).toBe(true);
+    expect(isInternalSettingKey('debug')).toBe(false);
+  });
+
+  test('infers the right control from backend definitions and known choices', () => {
+    expect(getSettingControl('debug', definitions)).toBe('switch');
+    expect(getSettingControl('request_retry', definitions)).toBe('number');
+    expect(getSettingControl('log_level')).toBe('select');
+    expect(getSettingControl('credentials_encryption')).toBe('select');
+    expect(getSettingControl('auth_dir', definitions)).toBe('text');
+    expect(settingLabel('usage_statistics_enabled')).toBe('Usage statistics');
+    expect(settingLabel('some_new_key')).toBe('Some New Key');
+  });
+
+});
+
 describe('settings editor rendering', () => {
   const editorProps = {
     settings: { port: '20128', 'request-retry': '3' },
@@ -61,19 +99,46 @@ describe('settings editor rendering', () => {
     savingKey: null,
     disabled: false,
     onDraftChange: noop,
-    onSave: noop,
     onSaveAll: noop,
     onReset: noop,
   };
 
-  test('renders editable key/value rows with a per-row save action and no YAML editor', () => {
+  test('renders editable rows without per-row save buttons or a search box', () => {
     const markup = renderToStaticMarkup(createElement(SettingsEditor, editorProps));
     expect(markup).toContain('data-testid="settings-row"');
     expect(markup).toContain('9000');
     expect(markup).toContain('value="5"');
-    expect(markup).toContain(i18n.t('config_management.settings.save'));
+    expect(markup).toContain(i18n.t('config_management.settings.save_all'));
+    expect(markup).not.toContain('Save Debug logging');
+    expect(markup).not.toContain('data-testid="settings-search"');
     expect(markup).not.toContain('config.yaml');
     expect(markup).not.toContain('<textarea');
+  });
+
+  test('backend definitions render switches, selects and number fields', () => {
+    const markup = renderToStaticMarkup(
+      createElement(SettingsEditor, {
+        ...editorProps,
+        settings: {
+          debug: 'true',
+          log_level: 'info',
+          request_retry: '3',
+          initial_password_hash: 'should-not-appear',
+        },
+        envOnly: ['log_level'],
+        drafts: {},
+        definitions: {
+          debug: { Type: 'bool', Default: 'false', Restart: true, Description: 'Enable debug logging' },
+          request_retry: { Type: 'int', Default: '3', Restart: true, Description: 'Retry rounds' },
+        },
+      })
+    );
+    expect(markup).toContain('role="switch"');
+    expect(markup).toContain('aria-checked="true"');
+    expect(markup).toContain('<select');
+    expect(markup).toContain('type="number"');
+    expect(markup).not.toContain('should-not-appear');
+    expect(markup).toContain(i18n.t('config_management.settings.restart_badge'));
   });
 
   test('env-only setting is read-only and carries a restart-required note', () => {
@@ -92,17 +157,7 @@ describe('settings editor rendering', () => {
   });
 });
 
-describe('environment and transfer cards', () => {
-  test('environment values are read-only and env-only keys are badged', () => {
-    const markup = renderToStaticMarkup(
-      createElement(EnvTable, { env: { port: '20128', log_level: 'info' }, envOnly: ['port'] })
-    );
-    expect(markup.match(/data-testid="env-row"/g)?.length).toBe(2);
-    expect(markup).toContain('20128');
-    expect(markup).toContain('ENV only · restart required');
-    expect(markup).not.toContain('<input');
-  });
-
+describe('transfer card', () => {
   test('export and import use textareas with the export one read-only', () => {
     const markup = renderToStaticMarkup(
       createElement(ImportExportCard, {

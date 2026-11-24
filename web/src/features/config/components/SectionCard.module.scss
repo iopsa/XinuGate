@@ -10,7 +10,7 @@
   box-sizing: border-box;
   padding: clamp(20px, 2.4vw, 28px);
   border: 1px solid var(--border-color);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: color-mix(in srgb, var(--bg-primary) 82%, transparent);
 
   @include mobile {
@@ -60,7 +60,7 @@
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--border-color);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-family: $font-mono;
   font-size: 11px;
@@ -75,7 +75,7 @@
   justify-content: center;
   width: 28px;
   height: 28px;
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   flex: 0 0 auto;
 }

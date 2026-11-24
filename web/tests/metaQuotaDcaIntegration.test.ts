@@ -32,6 +32,7 @@ for (const hasUsage of [true, false]) {
             Accept: 'application/json',
             'Content-Type': 'application/json',
             Authorization: 'Bearer dca:fixture-only',
+            'User-Agent': 'xinugate-openai-compat',
             'x-api-version': '1.0.0',
           },
           data: '{}',

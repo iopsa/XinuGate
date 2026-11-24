@@ -11,6 +11,7 @@ import (
 	"golang.org/x/net/context"
 	"xinugate/internal/clienterror"
 	"xinugate/internal/interfaces"
+	"xinugate/internal/liveusage"
 	"xinugate/internal/providers/helps"
 	"xinugate/sdk/pluginapi"
 	sdktranslator "xinugate/sdk/translator"
@@ -51,6 +52,9 @@ func (h *BaseAPIHandler) executeWithAuthManager(ctx context.Context, handlerType
 }
 
 func (h *BaseAPIHandler) executeWithAuthManagerFormats(ctx context.Context, entryProtocol, exitProtocol, modelName string, rawJSON []byte, alt string, allowImageModel bool, execOptions modelExecutionOptions) ([]byte, http.Header, *interfaces.ErrorMessage) {
+	liveScope := &liveusage.Scope{}
+	ctx = liveusage.WithScope(ctx, liveScope)
+	defer liveScope.End()
 	originalRequestedModel := modelName
 	// Speech-only models are reachable solely through the speech entry protocol.
 	execOptions.AllowSpeechModel = isModelExecutionSpeechProtocol(entryProtocol)

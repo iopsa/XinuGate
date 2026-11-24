@@ -78,6 +78,9 @@ type Store struct {
 	dirty         bool
 	retentionDays int
 	nowFunc       func() time.Time
+
+	detailsMu     sync.Mutex
+	recentDetails []RequestDetail
 }
 
 var (
@@ -262,7 +265,14 @@ func (s *Store) initSqliteSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_usage_history_model ON usage_history(model);
 	`
 	_, err := s.sqliteDB.Exec(schema)
-	return err
+	if err != nil {
+		return err
+	}
+	if errDetail := s.initRequestDetailSchema(); errDetail != nil {
+		return errDetail
+	}
+	s.loadRecentDetails()
+	return nil
 }
 
 func (s *Store) loadSqlite() {
@@ -511,6 +521,7 @@ func (s *Store) Clear() error {
 		_, _ = s.sqliteDB.Exec("DELETE FROM usage_history")
 	}
 	s.mu.Unlock()
+	s.clearRequestDetails()
 	return s.Flush()
 }
 

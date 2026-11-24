@@ -56,7 +56,7 @@
   padding: 16px;
   background-color: var(--bg-secondary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }
 
 .loginCardTitle {
@@ -83,7 +83,7 @@
   padding: 8px 12px;
   background-color: var(--bg-primary);
   border: 1px solid var(--border-color);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   font-family: var(--font-mono, monospace);
   font-size: 14px;
   font-weight: 700;
@@ -150,7 +150,7 @@
   padding: 10px 14px;
   background-color: var(--bg-primary);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
   transition: background-color $transition-fast;
 
   &:hover {
@@ -205,5 +205,5 @@
   color: var(--text-tertiary);
   font-size: 13px;
   border: 1px dashed var(--border-color);
-  border-radius: 8px;
+  border-radius: var(--radius-lg);
 }

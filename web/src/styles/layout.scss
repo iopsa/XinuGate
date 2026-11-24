@@ -103,7 +103,7 @@
     height: 52px;
     padding: 0;
     border: 1px solid color-mix(in srgb, var(--border-color) 78%, transparent);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: var(--bg-primary);
     color: color-mix(in srgb, var(--text-secondary) 88%, transparent);
     box-shadow:
@@ -155,7 +155,7 @@
     gap: 4px;
     padding: 6px;
     border: 1px solid color-mix(in srgb, var(--border-color) 68%, transparent);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     background: color-mix(in srgb, var(--bg-primary) 68%, transparent);
     color: var(--text-secondary);
     box-shadow:
@@ -193,7 +193,7 @@
     height: var(--floating-control-size);
     min-width: var(--floating-control-size);
     padding: 0;
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     background: transparent;
     color: var(--text-secondary);
     border-color: transparent;
@@ -371,7 +371,7 @@
     width: 30px;
     height: 30px;
     object-fit: contain;
-    border-radius: 3px;
+    border-radius: var(--radius-md);
     box-shadow: none;
     flex-shrink: 0;
   }
@@ -403,7 +403,7 @@
 
   .sidebar-brand-version {
     padding: 1px 5px;
-    border-radius: 3px;
+    border-radius: var(--radius-md);
     border: 1px solid color-mix(in srgb, var(--amber-color, #c8862a) 42%, transparent);
     background: color-mix(in srgb, var(--amber-color, #c8862a) 12%, transparent);
     color: var(--amber-color, #c8862a);
@@ -491,7 +491,7 @@
 
   .nav-item {
     padding: 6px 10px;
-    border-radius: 4px;
+    border-radius: var(--radius-md);
     border: 1px solid transparent;
     color: var(--text-primary);
     font-size: 13px;
@@ -527,7 +527,7 @@
         display: block;
         width: 16px;
         height: 16px;
-        border-radius: 4px;
+        border-radius: var(--radius-md);
         object-fit: cover;
       }
     }
@@ -601,7 +601,7 @@
     &.nav-sub-item {
       min-height: 30px;
       padding: 5px 10px;
-      border-radius: 3px;
+      border-radius: var(--radius-md);
       font-size: 12.5px;
       font-weight: 600;
 
@@ -655,7 +655,7 @@
   max-height: calc(100vh - 16px);
   padding: 9px 12px;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: var(--radius-md);
   background: #24211c;
   color: #f6f4f1;
   box-shadow: 0 14px 36px rgb(0 0 0 / 0.32);
@@ -777,7 +777,7 @@
       );
       padding: 5px;
       gap: 2px;
-      border-radius: 5px;
+      border-radius: var(--radius-sm);
     }
 
     .mobile-sidebar-actions {
@@ -786,7 +786,7 @@
       left: var(--shell-gutter);
       padding: 5px;
       gap: 2px;
-      border-radius: 5px;
+      border-radius: var(--radius-sm);
     }
 
     .mobile-menu-btn {

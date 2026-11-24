@@ -16,6 +16,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/liveusage"
 	"xinugate/internal/logging"
 	"xinugate/internal/registry"
 	"xinugate/internal/util"
@@ -24,6 +25,18 @@ import (
 	xinugatesession "xinugate/sdk/xinugate/session"
 	coreusage "xinugate/sdk/xinugate/usage"
 )
+
+// liveUsageProvider mirrors the dashboard's provider key: OpenAI-compatible
+// credentials are grouped by their configured compat_name (e.g. "Nous"),
+// while the executor identifier is the generic "openai-compatibility".
+func liveUsageProvider(provider string, auth *Auth) string {
+	if auth != nil && auth.Attributes != nil {
+		if compat := strings.TrimSpace(auth.Attributes["compat_name"]); compat != "" {
+			return strings.ToLower(compat)
+		}
+	}
+	return provider
+}
 
 func (m *Manager) newUpstreamAttemptContext(ctx context.Context) context.Context {
 	ctx = logging.WithFreshResponseHeadersHolder(ctx)
@@ -1016,6 +1029,10 @@ func (m *Manager) executeMixedOnce(ctx context.Context, providers []string, req 
 			execReq = attachResolvedExecutionModelInfo(routing, execReq, auth, routeModel, upstreamModel, restoreExecutionModel)
 			execCtx = withUpstreamAttemptProvider(syncMetadataSessionToContext(execCtx, execOpts.Metadata), provider)
 			executionSeq := m.nextExecutionSeq()
+			if scope := liveusage.ScopeFrom(execCtx); scope != nil {
+				scope.Begin(liveUsageProvider(provider, auth), execReq.Model, auth.ID)
+				defer scope.End()
+			}
 			startExec := time.Now()
 			resp, errExec := executor.Execute(execCtx, auth, execReq, execOpts)
 			errExec = markUpstreamExecutionAttemptFromContext(execCtx, errExec)

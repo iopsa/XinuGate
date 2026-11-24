@@ -61,8 +61,11 @@
   --shadow: 0 1px 2px 0 rgb(28 26 23 / 0.06);
   --shadow-lg: 0 12px 28px -8px rgb(28 26 23 / 0.16);
 
-  // Crisp corners: the editorial look favors near-square cards.
-  --radius-md: 3px;
+  // Soft corners: cards and controls share one rounded radius scale.
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
 
   // Workbench tokens (Home parity).
   --primary-8: color-mix(in srgb, var(--primary-color) 8%, transparent);
@@ -157,7 +160,10 @@
   --shadow: 0 1px 3px 0 rgb(0 0 0 / 0.4);
   --shadow-lg: 0 14px 30px -8px rgb(0 0 0 / 0.45);
 
-  --radius-md: 3px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-full: 9999px;
 
   --primary-8: color-mix(in srgb, var(--primary-color) 8%, transparent);
   --primary-10: color-mix(in srgb, var(--primary-color) 10%, transparent);

@@ -34,11 +34,28 @@ export interface UsageHistoryTotals {
   costUsd: number;
 }
 
+export interface UsageRecentRequest {
+  timestamp: string;
+  model: string;
+  provider: string;
+  promptTokens: number;
+  completionTokens: number;
+  cachedTokens: number;
+  status: string;
+}
+
+export interface UsageActiveRequest {
+  provider: string;
+  count: number;
+}
+
 export interface UsageHistory {
   enabled: boolean;
   totals: UsageHistoryTotals;
   byModel: UsageHistoryModelRow[];
   timeline: UsageHistoryTimePoint[];
+  recentRequests: UsageRecentRequest[];
+  activeRequests: UsageActiveRequest[];
 }
 
 interface RawUsageTotals {
@@ -71,6 +88,8 @@ interface RawUsageHistory {
   totals?: RawUsageTotals;
   by_model?: RawUsageModelRow[] | null;
   timeline?: RawUsageTimePoint[] | null;
+  recent_requests?: UsageRecentRequest[] | null;
+  active_requests?: UsageActiveRequest[] | null;
 }
 
 const num = (value: number | undefined): number =>
@@ -111,11 +130,28 @@ function normalizeUsageHistory(raw: RawUsageHistory): UsageHistory {
     costUsd: num(point.cost_usd),
   }));
 
+  const recentRequests = (raw.recent_requests ?? []).map((entry) => ({
+    timestamp: entry.timestamp ?? '',
+    model: entry.model ?? 'unknown',
+    provider: entry.provider ?? 'unknown',
+    promptTokens: num(entry.promptTokens),
+    completionTokens: num(entry.completionTokens),
+    cachedTokens: num(entry.cachedTokens),
+    status: entry.status ?? 'success',
+  }));
+
+  const activeRequests = (raw.active_requests ?? []).map((entry) => ({
+    provider: entry.provider ?? 'unknown',
+    count: num(entry.count),
+  }));
+
   return {
     enabled: raw.enabled === true,
     totals: normalizeTotals(raw.totals),
     byModel,
     timeline,
+    recentRequests,
+    activeRequests,
   };
 }
 

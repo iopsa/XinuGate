@@ -21,7 +21,7 @@
   min-height: 30px;
   padding: 0 10px;
   border: 1px solid var(--border-color);
-  border-radius: 3px;
+  border-radius: var(--radius-md);
   color: var(--text-secondary);
   font-family: $font-mono;
   font-size: 11px;
