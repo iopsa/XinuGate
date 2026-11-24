@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useUsageStream } from '@/hooks/useUsageStream';
-import { authFilesApi, usageHistoryApi, type UsageHistory } from '@/services/api';
+import { authFilesApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useModelsStore } from '@/stores';
 import { useApiKeysForModels } from '@/hooks/useApiKeysForModels';
 import { useProviderRecentRequests } from '@/components/providers/hooks/useProviderRecentRequests';
@@ -18,7 +17,6 @@ import {
   type ProviderTraffic,
   type TrafficWindow,
 } from '../types';
-import { canonicalProviderKey } from '../topology';
 
 const EMPTY_TRAFFIC: TrafficWindow = {
   buckets: [],
@@ -93,17 +91,6 @@ const createAccumulator = (): ProviderAccumulator => ({
   bucketGroups: [],
 });
 
-/** Resolves the accumulator id shared by bare and prefixed compat ids. */
-export const providerAccumulatorId = (
-  providerId: string,
-  mergedIds: Map<string, string>
-): string => {
-  const canonical = canonicalProviderKey(providerId);
-  const mergeId = mergedIds.get(canonical) ?? providerId;
-  mergedIds.set(canonical, mergeId);
-  return mergeId;
-};
-
 export const getProviderKeyCounts = (config: Config) => ({
   gemini: config.geminiApiKeys?.length ?? 0,
   interactions: config.interactionsApiKeys?.length ?? 0,
@@ -131,41 +118,11 @@ export function useDashboardOverview() {
   const connected = connectionStatus === 'connected';
   const resolveApiKeysForModels = useApiKeysForModels();
 
-  // Keep the topology map and Recent Requests live while new requests arrive.
   const { usageByProvider, refreshRecentRequests } = useProviderRecentRequests({
     enabled: connected,
-    refreshMs: 5000,
   });
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[] | null>(null);
-
-  // Per-request feed for the topology map and Recent Requests. The usage
-  // history endpoint now carries recent requests + active providers; polling
-  // it makes the map stop animating shortly after traffic stops.
-  const [liveUsage, setLiveUsage] = useState<UsageHistory | null>(null);
-  const { snapshot: liveFeed } = useUsageStream();
-
-  useEffect(() => {
-    if (!connected) {
-      setLiveUsage(null);
-      return undefined;
-    }
-    let cancelled = false;
-    const loadLive = async () => {
-      try {
-        const result = await usageHistoryApi.get();
-        if (!cancelled) setLiveUsage(result);
-      } catch {
-        // Keep the last known feed when a single poll fails.
-      }
-    };
-    void loadLive();
-    const timer = window.setInterval(() => void loadLive(), 5000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [connected]);
 
   const loadAuthFiles = useCallback(async () => {
     if (!connected) return;
@@ -208,18 +165,14 @@ export function useDashboardOverview() {
 
   const { traffic, providers } = useMemo(() => {
     const accumulators = new Map<string, ProviderAccumulator>();
-    const mergedIds = new Map<string, string>();
     const allBucketGroups: RecentRequestBucket[][] = [];
     const apiKeysFromUsage = new Set<string>();
 
     const accumulatorFor = (providerId: string): ProviderAccumulator => {
-      // Usage groups by bare compat_name while auth files use the prefixed
-      // internal key; merge both forms so one credential yields one node.
-      const mergeId = providerAccumulatorId(providerId, mergedIds);
-      const existing = accumulators.get(mergeId);
+      const existing = accumulators.get(providerId);
       if (existing) return existing;
       const created = createAccumulator();
-      accumulators.set(mergeId, created);
+      accumulators.set(providerId, created);
       return created;
     };
 
@@ -334,9 +287,5 @@ export function useDashboardOverview() {
     providers,
     credentials,
     refresh,
-    // The SSE feed is authoritative; the polling feed is the fallback.
-    liveRecentRequests: liveFeed?.recentRequests ?? liveUsage?.recentRequests,
-    liveActiveRequests: liveFeed?.activeRequests ?? liveUsage?.activeRequests,
-    liveErrorProvider: liveFeed?.errorProvider ?? '',
   };
 }

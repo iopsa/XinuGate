@@ -37,9 +37,6 @@ export function providerLabel(id: string, unknownLabel: string): string {
   if (id === 'unknown' || !id) return unknownLabel;
   if (PROVIDER_LABELS[id]) return PROVIDER_LABELS[id];
   const lower = id.toLowerCase();
-  // Bare compat ids (e.g. "opencodefree") are grouped with their prefixed
-  // form in the dashboard, so they must resolve to the same friendly label.
-  if (OPENAI_COMPAT_LABELS[lower]) return OPENAI_COMPAT_LABELS[lower];
   if (lower.startsWith(OPENAI_COMPAT_PREFIX)) {
     const suffix = id.slice(OPENAI_COMPAT_PREFIX.length);
     const suffixLower = suffix.toLowerCase();

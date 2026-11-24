@@ -14,8 +14,6 @@ export type ProviderRecentRequests = Map<string, Map<string, RecentRequestUsageE
 
 export type UseProviderRecentRequestsOptions = {
   enabled?: boolean;
-  /** Auto-refresh cadence in ms. Defaults to 4 minutes. */
-  refreshMs?: number | null;
 };
 
 const EMPTY_USAGE_BY_PROVIDER: ProviderRecentRequests = new Map();
@@ -176,7 +174,7 @@ export function useProviderRecentRequests(options: UseProviderRecentRequestsOpti
     () => {
       void refreshRecentRequests().catch(() => {});
     },
-    enabled ? (options.refreshMs ?? PROVIDER_RECENT_REQUESTS_STALE_TIME_MS) : null
+    enabled ? PROVIDER_RECENT_REQUESTS_STALE_TIME_MS : null
   );
 
   const usageByProvider =

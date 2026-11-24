@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
-	"xinugate/internal/liveusage"
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
 )
 
@@ -442,10 +441,6 @@ func (m *Manager) executeStreamWithModelPool(ctx context.Context, executor Provi
 		execOpts.Metadata = ensureCanonicalSessionMetadata(execOpts.Metadata, execOpts.Headers, payload)
 		ctx = syncMetadataSessionToContext(ctx, execOpts.Metadata)
 		executionSeq := m.nextExecutionSeq()
-		if scope := liveusage.ScopeFrom(ctx); scope != nil {
-			// End() is called by the API handler once the outbound stream closes.
-			scope.Begin(liveUsageProvider(provider, auth), execReq.Model, auth.ID)
-		}
 		startStream := time.Now()
 		streamResult, errStream := executor.ExecuteStream(ctx, auth, execReq, execOpts)
 		errStream = markUpstreamExecutionAttemptFromContext(ctx, errStream)

@@ -123,15 +123,6 @@
     "system_info": "Runtime & diagnostics"
   },
   "dashboard": {
-    "topology_map_label": "Provider topology map",
-    "topology_empty": "No providers connected",
-    "topology_credentials": "credentials",
-    "topology_requests": "requests",
-    "topology_zoom_in": "Zoom In",
-    "topology_zoom_out": "Zoom Out",
-    "topology_fit": "Fit View",
-    "topology_recent_title": "Recent Requests",
-    "topology_recent_empty": "No requests recorded yet.",
     "hero_requests_label": "Requests handled",
     "hero_live": "Live",
     "hero_window_meta": "Rolling {{window}} window · 10-minute buckets",

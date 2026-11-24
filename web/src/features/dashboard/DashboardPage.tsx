@@ -17,7 +17,6 @@ import { LiveWire } from './components/LiveWire';
 import { Meter } from './components/Meter';
 import { Sparkline } from './components/Sparkline';
 import { ThroughputChart } from './components/ThroughputChart';
-import { ProviderTopology } from './components/ProviderTopology';
 import { useCountUp, useRevealGroup, useRevealOnScroll } from '@/hooks/motion';
 import { providerLabel, splitWindowMinutes, toneForSuccessRate } from './utils';
 import styles from './dashboard.module.scss';
@@ -32,19 +31,8 @@ export function DashboardPage() {
   const serverVersion = useAuthStore((state) => state.serverVersion);
   const serverBuildDate = useAuthStore((state) => state.serverBuildDate);
 
-  const {
-    connectionStatus,
-    connected,
-    config,
-    counts,
-    traffic,
-    providers,
-    credentials,
-    refresh,
-    liveRecentRequests,
-    liveActiveRequests,
-    liveErrorProvider,
-  } = useDashboardOverview();
+  const { connectionStatus, connected, config, counts, traffic, providers, credentials, refresh } =
+    useDashboardOverview();
 
   useHeaderRefresh(refresh, connected);
 
@@ -302,16 +290,6 @@ export function DashboardPage() {
           </article>
         ))}
       </section>
-
-      {/* ---------- Provider topology + recent requests ---------- */}
-      <ProviderTopology
-        providers={providers}
-        buckets={traffic.buckets}
-        language={i18n.language}
-        recentRequests={liveRecentRequests}
-        activeRequests={liveActiveRequests}
-        errorProvider={liveErrorProvider}
-      />
 
       {/* ---------- Operations 2-Column Matrix (Traffic + Provider Fleet) ---------- */}
       <div className={styles.opsGrid}>

@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"xinugate/internal/usagehistory"
@@ -49,10 +48,6 @@ type usageHistoryResponse struct {
 	Totals   usageHistoryTotals      `json:"totals"`
 	ByModel  []usageHistoryModelRow  `json:"by_model"`
 	Timeline []usageHistoryTimePoint `json:"timeline"`
-	// RecentRequests and ActiveRequests feed the live topology and the
-	// Recent Requests table, matching the XRoute dashboard payload.
-	RecentRequests []usagehistory.RequestDetail `json:"recent_requests"`
-	ActiveRequests []usagehistory.ActiveRequest `json:"active_requests"`
 }
 
 // GetUsageHistory returns aggregated token usage and estimated cost, grouped by
@@ -67,11 +62,9 @@ func (h *Handler) GetUsageHistory(c *gin.Context) {
 	store := usagehistory.Global()
 	if store == nil {
 		c.JSON(http.StatusOK, usageHistoryResponse{
-			Enabled:        false,
-			ByModel:        []usageHistoryModelRow{},
-			Timeline:       []usageHistoryTimePoint{},
-			RecentRequests: []usagehistory.RequestDetail{},
-			ActiveRequests: []usagehistory.ActiveRequest{},
+			Enabled:  false,
+			ByModel:  []usageHistoryModelRow{},
+			Timeline: []usageHistoryTimePoint{},
 		})
 		return
 	}
@@ -141,12 +134,10 @@ func (h *Handler) GetUsageHistory(c *gin.Context) {
 	})
 
 	c.JSON(http.StatusOK, usageHistoryResponse{
-		Enabled:        true,
-		Totals:         totals,
-		ByModel:        byModel,
-		Timeline:       timeline,
-		RecentRequests: store.RecentDetails(20),
-		ActiveRequests: store.ActiveRequests(time.Now()),
+		Enabled:  true,
+		Totals:   totals,
+		ByModel:  byModel,
+		Timeline: timeline,
 	})
 }
 
