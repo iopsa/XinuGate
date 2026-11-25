@@ -336,6 +336,14 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     keywords: ['api key', 'apikey', 'token'],
   },
   {
+    fieldId: 'publicModelsEndpoint',
+    sectionId: 'connectivity',
+    labelKey: L('sections.connectivity.public_models_endpoint'),
+    hintKey: L('sections.connectivity.public_models_endpoint_desc'),
+    yamlKeys: ['access', 'public-models-endpoint'],
+    keywords: ['v1/models', 'v1beta/models', 'public models', 'model discovery'],
+  },
+  {
     fieldId: 'tlsEnable',
     sectionId: 'connectivity',
     labelKey: L('sections.tls.enable'),

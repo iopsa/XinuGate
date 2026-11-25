@@ -1658,6 +1658,7 @@ function getNextDirtyFields(
       'rmPanelRepo',
       'authDir',
       'apiKeysText',
+      'publicModelsEndpoint',
       'debug',
       'commercialMode',
       'loggingToFile',
@@ -1886,6 +1887,7 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
 
     authDir: typeof v8Oauth?.['auth-dir'] === 'string' ? v8Oauth?.['auth-dir'] : '',
     apiKeysText: parseApiKeysText(asRecord(parsed.access)?.['api-keys']),
+    publicModelsEndpoint: Boolean(asRecord(parsed.access)?.['public-models-endpoint']),
     pluginsEnabled: Boolean(plugins?.enabled),
     pluginStoreSources: parseStringList(plugins?.['store-sources']),
     pluginStoreAuth: parsePluginStoreAuthRules(plugins?.['store-auth']),
@@ -2199,6 +2201,10 @@ export function useVisualConfig() {
             .map((key) => key.trim())
             .filter(Boolean);
           writeClientKeys(doc, apiKeys);
+        }
+        if (dirtyFields.has('publicModelsEndpoint')) {
+          ensureMapInDoc(doc, ['access']);
+          setBooleanInDoc(doc, ['access', 'public-models-endpoint'], values.publicModelsEndpoint);
         }
 
         const pluginsDirty =

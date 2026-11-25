@@ -89,6 +89,19 @@ export function SectionConnectivity({
         </BlockSetting>
       </SettingList>
 
+      <SettingList>
+        <ToggleSetting
+          fieldId="publicModelsEndpoint"
+          wide
+          label={t('config_management.visual.sections.connectivity.public_models_endpoint')}
+          description={t('config_management.visual.sections.connectivity.public_models_endpoint_desc')}
+          keepDescriptionVisible
+          checked={values.publicModelsEndpoint}
+          disabled={disabled}
+          onChange={(publicModelsEndpoint) => onChange({ publicModelsEndpoint })}
+        />
+      </SettingList>
+
       <Collapsible label={t('config_management.visual.sections.tls.title')} defaultOpen={false}>
         <SettingList>
           <ToggleSetting

@@ -193,6 +193,8 @@ export type VisualConfigValues = {
   authDir: string;
   /** Client authentication keys at access.api-keys (never the upstream api-keys map). */
   apiKeysText: string;
+  /** Allow unauthenticated model discovery at access.public-models-endpoint. */
+  publicModelsEndpoint: boolean;
   pluginsEnabled: boolean;
   pluginStoreSources: string[];
   pluginStoreAuth: PluginStoreAuthRule[];
@@ -302,6 +304,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmPanelRepo: '',
   authDir: '',
   apiKeysText: '',
+  publicModelsEndpoint: false,
   pluginsEnabled: false,
   pluginStoreSources: [],
   pluginStoreAuth: [],
