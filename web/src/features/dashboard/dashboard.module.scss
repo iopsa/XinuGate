@@ -40,13 +40,6 @@
   pointer-events: none;
 }
 
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-  margin-left: auto;
-}
-
 .heroHeading {
   display: flex;
   flex-direction: column;
@@ -91,73 +84,6 @@
 .metaDotOn {
   background: var(--viz-success);
   box-shadow: 0 0 6px color-mix(in srgb, var(--viz-success) 50%, transparent);
-}
-
-.heroActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: $spacing-sm;
-  margin-left: auto;
-}
-
-.primaryAction,
-.secondaryAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 9px 16px;
-  border-radius: $radius-md;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition:
-    background-color $transition-fast,
-    border-color $transition-fast,
-    color $transition-fast,
-    transform $transition-fast;
-
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-
-    &:active {
-      transform: none;
-    }
-  }
-}
-
-
-.primaryAction {
-  background: var(--primary-color);
-  color: var(--primary-contrast);
-  border: 1px solid transparent;
-
-  @media (hover: hover) and (pointer: fine) {
-    &:hover {
-      background: var(--primary-hover);
-    }
-  }
-
-
-  &:active {
-    transform: scale(0.97);
-  }
-}
-
-
-.secondaryAction {
-  border: 1px solid var(--border-color);
-  background: color-mix(in srgb, var(--bg-secondary) 75%, transparent);
-  color: var(--text-primary);
-
-  &:hover {
-    border-color: var(--border-hover);
-    background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  }
 }
 
 .linkArrow {

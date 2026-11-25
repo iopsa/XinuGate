@@ -199,14 +199,6 @@ export function DashboardPage() {
             <span className={styles.heroRule} aria-hidden="true" />
             <h1 className={styles.heroTitle}>{t('nav.dashboard')}</h1>
           </div>
-          <div className={styles.heroActions}>
-            <Link to="/ai-providers" className={styles.primaryAction}>
-              {t('dashboard.cta_manage_providers')}
-            </Link>
-            <Link to="/models" className={styles.secondaryAction}>
-              {t('nav.models')}
-            </Link>
-          </div>
         </div>
         <p className={styles.heroMeta} data-reveal>
           <span

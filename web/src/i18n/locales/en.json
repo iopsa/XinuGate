@@ -144,7 +144,6 @@
     "hero_live": "Live",
     "hero_window_meta": "Rolling {{window}} window · 10-minute buckets",
     "hero_spark_label": "Request volume over the last {{window}}",
-    "cta_manage_providers": "Manage providers",
     "cta_inspect_logs": "Inspect logs",
     "stats_aria": "Key metrics",
     "success_rate": "Success rate",
