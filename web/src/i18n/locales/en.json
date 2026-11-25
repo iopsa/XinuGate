@@ -956,6 +956,11 @@
       "confirm": "Confirm Save",
       "no_changes": "No changes detected"
     },
+    "save_confirm": {
+      "title": "Save configuration changes?",
+      "description": "Your changes will be applied to the gateway immediately after confirmation.",
+      "confirm": "Save changes"
+    },
     "visual": {
       "search": {
         "placeholder": "Search settings (label or YAML key)",

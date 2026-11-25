@@ -31,7 +31,7 @@ import { useFieldJump } from './hooks/useFieldJump';
 import { ConfigHeader } from './components/ConfigHeader';
 import { ConfigSearch } from './components/ConfigSearch';
 import { ConfigTabs } from './components/ConfigTabs';
-import { DiffModal } from './components/DiffModal';
+import { SaveConfirmModal } from './components/SaveConfirmModal';
 import { FloatingSaveBar } from './components/FloatingSaveBar';
 import { SectionAdvanced } from './components/sections/SectionAdvanced';
 import { SectionCommon } from './components/sections/SectionCommon';
@@ -295,10 +295,8 @@ export function ConfigPage() {
         onDiscard={doc.handleDiscard}
       />
 
-      <DiffModal
+      <SaveConfirmModal
         open={doc.diffModalOpen}
-        original={doc.serverYaml}
-        modified={doc.mergedYaml}
         onConfirm={doc.handleConfirmSave}
         onCancel={doc.closeDiff}
         loading={doc.saving}
