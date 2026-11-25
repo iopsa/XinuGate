@@ -10,6 +10,19 @@ import (
 	"time"
 )
 
+const (
+	gcmNonceSize = 12
+	gcmTagSize   = 16
+)
+
+// looksLikeEncryptedValue identifies the hex-encoded AES-GCM payload written
+// by Encrypt. It is used only to distinguish a wrong/missing key from legacy
+// plaintext data; it is not a cryptographic verification.
+func looksLikeEncryptedValue(value string) bool {
+	raw, err := hex.DecodeString(value)
+	return err == nil && len(raw) >= gcmNonceSize+gcmTagSize
+}
+
 // ConfigDocument returns the full configuration document stored in SQLite.
 // The boolean reports whether a document exists.
 func (s *Store) ConfigDocument(ctx context.Context) ([]byte, int64, bool, error) {
@@ -28,6 +41,19 @@ func (s *Store) ConfigDocument(ctx context.Context) ([]byte, int64, bool, error)
 	plain, err := s.Decrypt(stored)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("decrypt config document: %w", err)
+	}
+	// Decrypt intentionally leaves unparseable values untouched so legacy
+	// plaintext settings keep working. For the config document that would
+	// surface as a confusing YAML parse error, so report the bootstrap cause.
+	if looksLikeEncryptedValue(stored) && plain == stored {
+		if len(s.encryptionKey) == 0 {
+			return nil, 0, false, errors.New(
+				"config document is encrypted but ENCRYPTION_KEY is not set; " +
+					"restore the original key before starting (a new key cannot decrypt existing data)")
+		}
+		return nil, 0, false, errors.New(
+			"cannot decrypt config document with current ENCRYPTION_KEY; " +
+				"the key changed or the stored data is damaged — restore the original key, do not replace it")
 	}
 	return []byte(plain), revision, true, nil
 }
