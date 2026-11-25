@@ -15,7 +15,8 @@ management:
   allow-remote: false
 access:
   api-keys:
-    - client-key
+    - client-key-alpha
+    - client-key-beta
 server:
   github-token: github-secret
   port: 20128
@@ -43,10 +44,14 @@ oauth:
 	}
 	_ = encoder.Close()
 	redacted := safe.String()
-	for _, secret := range []string{"server-hash", "client-key", "github-secret", "turn-user", "turn-secret"} {
+	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
 		if strings.Contains(redacted, secret) {
 			t.Fatalf("redacted document still contains %q:\n%s", secret, redacted)
 		}
+	}
+	if !strings.Contains(redacted, maskedAPIKeyPrefix+"1:client-k") ||
+		!strings.Contains(redacted, maskedAPIKeyPrefix+"2:client-k") {
+		t.Fatalf("redacted API keys lost their masked placeholders:\n%s", redacted)
 	}
 	if !strings.Contains(redacted, "port: 20128") {
 		t.Fatalf("redaction removed ordinary fields:\n%s", redacted)
@@ -78,7 +83,7 @@ oauth:
 	}
 	_ = restoredEncoder.Close()
 	result := restored.String()
-	for _, secret := range []string{"server-hash", "client-key", "github-secret", "turn-user", "turn-secret"} {
+	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
 		if !strings.Contains(result, secret) {
 			t.Fatalf("restored document lost %q:\n%s", secret, result)
 		}

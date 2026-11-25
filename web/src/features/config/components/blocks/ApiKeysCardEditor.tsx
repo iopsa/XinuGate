@@ -8,7 +8,7 @@ import { useAuthStore, useNotificationStore } from '@/stores';
 import { apiKeyNameFingerprint, readApiKeyNames, saveApiKeyName } from '../../apiKeyNames';
 import { copyToClipboard } from '@/utils/clipboard';
 import { makeClientId } from '@/types/visualConfig';
-import { generateSecureApiKey } from '@/utils/apiKey';
+import { generateSecureApiKey, isMaskedApiKey, maskedApiKeyLabel } from '@/utils/apiKey';
 import { maskApiKey } from '@/utils/format';
 import { isValidApiKeyCharset } from '@/utils/validation';
 import { ApiKeyStrengthMeter } from './ApiKeyStrengthMeter';
@@ -159,7 +159,9 @@ function ScopedApiKeysCardEditor({
         <div className={styles.emptyState}>{t('config_management.visual.api_keys.empty')}</div>
       ) : (
         <ol className={styles.apiKeyList}>
-          {apiKeys.map((key, index) => (
+          {apiKeys.map((key, index) => {
+            const masked = isMaskedApiKey(key);
+            return (
             <li key={renderApiKeyIds[index] ?? `${key}-${index}`} className={styles.apiKeyRow}>
               <span className={styles.apiKeyIndex}>#{index + 1}</span>
               <span className={styles.apiKeyMeta}>
@@ -167,14 +169,16 @@ function ScopedApiKeysCardEditor({
                   {names[nameFingerprints[index]] ??
                     t('config_management.visual.api_keys.input_label')}
                 </span>
-                <span className={styles.apiKeyValue}>{maskApiKey(String(key || ''))}</span>
+                <span className={styles.apiKeyValue}>
+                  {masked ? `${maskedApiKeyLabel(key)} (hidden)` : maskApiKey(String(key || ''))}
+                </span>
               </span>
               <span className={styles.apiKeyActions}>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => handleCopy(key)}
-                  disabled={disabled}
+                  disabled={disabled || masked}
                 >
                   {t('common.copy')}
                 </Button>
@@ -182,7 +186,7 @@ function ScopedApiKeysCardEditor({
                   variant="ghost"
                   size="sm"
                   onClick={() => openEditModal(renderApiKeyIds[index] ?? '')}
-                  disabled={disabled}
+                  disabled={disabled || masked}
                 >
                   {t('config_management.visual.common.edit')}
                 </Button>
@@ -197,7 +201,8 @@ function ScopedApiKeysCardEditor({
                 </Button>
               </span>
             </li>
-          ))}
+            );
+          })}
         </ol>
       )}
 

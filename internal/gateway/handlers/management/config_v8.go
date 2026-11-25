@@ -2,6 +2,7 @@ package management
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"net/http"
 	"reflect"
@@ -321,15 +322,29 @@ var v8ICEServersPath = []string{"oauth", "providers", "codex", "live-media-relay
 var redactedConfigV8Paths = [][]string{
 	{"management", "secret-key"},
 	{"management", "encryption-key"},
-	{"access", "api-keys"},
 	{"api-keys"},
 	{"server", "github-token"},
+}
+
+const maskedAPIKeyPrefix = "__XG_MASKED__"
+
+var apiKeysPath = []string{"access", "api-keys"}
+
+// maskedAPIKey keeps the index so the server can restore the real key after a
+// save. Only a short prefix is exposed to the browser.
+func maskedAPIKey(index int, key string) string {
+	prefix := strings.TrimSpace(key)
+	if len(prefix) > 8 {
+		prefix = prefix[:8]
+	}
+	return fmt.Sprintf("%s%d:%s…", maskedAPIKeyPrefix, index+1, prefix)
 }
 
 func redactConfigV8Secrets(root *yaml.Node) {
 	for _, path := range redactedConfigV8Paths {
 		deleteConfigV8Path(root, path)
 	}
+	redactAPIKeys(root)
 	redactV8TURNSecrets(root)
 }
 
@@ -341,7 +356,63 @@ func restoreConfigV8Secrets(root, before *yaml.Node) {
 			deleteConfigV8Path(root, path)
 		}
 	}
+	restoreAPIKeys(root, before)
 	restoreV8TURNSecrets(root, before)
+}
+
+func redactAPIKeys(root *yaml.Node) {
+	node := configV8Node(root, apiKeysPath)
+	if node == nil || node.Kind != yaml.SequenceNode {
+		return
+	}
+	for i, item := range node.Content {
+		if item.Kind != yaml.ScalarNode {
+			continue
+		}
+		item.Value = maskedAPIKey(i, item.Value)
+		item.Tag = "!!str"
+	}
+}
+
+// restoreAPIKeys replaces mask placeholders with the authoritative keys from
+// the stored document. Real new keys typed by the user are kept.
+func restoreAPIKeys(root, before *yaml.Node) {
+	node := configV8Node(root, apiKeysPath)
+	if node == nil || node.Kind != yaml.SequenceNode {
+		return
+	}
+	var stored []string
+	if previous := configV8Node(before, apiKeysPath); previous != nil && previous.Kind == yaml.SequenceNode {
+		for _, item := range previous.Content {
+			if item.Kind == yaml.ScalarNode {
+				stored = append(stored, item.Value)
+			}
+		}
+	}
+	restored := make([]*yaml.Node, 0, len(node.Content))
+	seen := make(map[string]struct{}, len(node.Content))
+	for _, item := range node.Content {
+		if item.Kind != yaml.ScalarNode {
+			restored = append(restored, item)
+			continue
+		}
+		value := item.Value
+		if strings.HasPrefix(value, maskedAPIKeyPrefix) {
+			var index int
+			if _, errScan := fmt.Sscanf(value, maskedAPIKeyPrefix+"%d:", &index); errScan != nil || index < 1 || index > len(stored) {
+				continue
+			}
+			value = stored[index-1]
+		}
+		if _, duplicate := seen[value]; duplicate {
+			continue
+		}
+		seen[value] = struct{}{}
+		copyItem := cloneConfigV8Node(item)
+		copyItem.Value = value
+		restored = append(restored, copyItem)
+	}
+	node.Content = restored
 }
 
 func redactV8TURNSecrets(root *yaml.Node) {
