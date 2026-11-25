@@ -525,13 +525,22 @@ func (s *Store) Close() error {
 // StartAutoFlush launches a background goroutine that flushes on the given
 // interval until stop is closed, then performs a final flush.
 func (s *Store) StartAutoFlush(interval time.Duration, stop <-chan struct{}) {
+	_ = s.StartAutoFlushWithDone(interval, stop)
+}
+
+// StartAutoFlushWithDone behaves like StartAutoFlush and returns a channel
+// closed after the final flush, so callers can safely close the store next.
+func (s *Store) StartAutoFlushWithDone(interval time.Duration, stop <-chan struct{}) <-chan struct{} {
+	done := make(chan struct{})
 	if s == nil {
-		return
+		close(done)
+		return done
 	}
 	if interval <= 0 {
 		interval = 30 * time.Second
 	}
 	go func() {
+		defer close(done)
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -546,4 +555,5 @@ func (s *Store) StartAutoFlush(interval time.Duration, stop <-chan struct{}) {
 			}
 		}
 	}()
+	return done
 }

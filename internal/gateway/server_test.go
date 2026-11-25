@@ -30,6 +30,7 @@ import (
 	claudemodels "xinugate/internal/client/claude/models"
 	codexmodels "xinugate/internal/client/codex/models"
 	proxyconfig "xinugate/internal/config"
+	"xinugate/internal/gateway/clientip"
 	managementHandlers "xinugate/internal/gateway/handlers/management"
 	"xinugate/internal/home"
 	internallogging "xinugate/internal/logging"
@@ -650,8 +651,9 @@ func TestNewServerAppliesTrustedProxyConfiguration(t *testing.T) {
 	server := newTestServerWithConfig(t, &proxyconfig.Config{
 		TrustedProxies: []string{"192.0.2.0/24"},
 	})
+	t.Cleanup(func() { clientip.SetTrustedProxies(nil) })
 	server.engine.GET("/test-client-ip", func(c *gin.Context) {
-		c.String(http.StatusOK, c.ClientIP())
+		c.String(http.StatusOK, clientip.ClientIP(c))
 	})
 
 	tests := []struct {

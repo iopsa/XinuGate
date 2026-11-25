@@ -18,6 +18,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"golang.org/x/net/context"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/interfaces"
 	"xinugate/internal/logging"
 	"xinugate/internal/thinking"
@@ -732,7 +733,7 @@ func (h *BaseAPIHandler) GetContextWithCancel(handler interfaces.APIHandler, c *
 		sessionID, parentSessionID := extractSessionIDsFromRequest(c.Request)
 		newCtx = logging.WithClientRequestMetadata(newCtx, logging.ClientRequestMetadata{
 			ClientIP:         requestClientIP(c.Request),
-			ResolvedClientIP: strings.TrimSpace(c.ClientIP()),
+			ResolvedClientIP: strings.TrimSpace(clientip.ClientIP(c)),
 			XForwardedFor:    strings.TrimSpace(strings.Join(c.Request.Header.Values("X-Forwarded-For"), ", ")),
 			UserAgent:        strings.TrimSpace(c.Request.UserAgent()),
 			SessionID:        sessionID,

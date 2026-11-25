@@ -20,6 +20,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/interfaces"
 	"xinugate/internal/logging"
 	"xinugate/internal/util"
@@ -1369,7 +1370,7 @@ func websocketClientAddress(c *gin.Context) string {
 	if c == nil || c.Request == nil {
 		return ""
 	}
-	return strings.TrimSpace(c.ClientIP())
+	return strings.TrimSpace(clientip.ClientIP(c))
 }
 
 func websocketUpgradeHeaders(req *http.Request) http.Header {

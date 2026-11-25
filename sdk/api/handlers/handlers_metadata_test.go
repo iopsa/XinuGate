@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/net/context"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/logging"
 	"xinugate/internal/providers/helps"
 	"xinugate/sdk/config"
@@ -44,10 +45,9 @@ func TestGetContextWithCancelCapturesClientRequestMetadata(t *testing.T) {
 
 func TestGetContextWithCancelCapturesResolvedClientIP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	ginCtx, engine := gin.CreateTestContext(httptest.NewRecorder())
-	if errSetTrustedProxies := engine.SetTrustedProxies([]string{"192.0.2.0/24"}); errSetTrustedProxies != nil {
-		t.Fatalf("SetTrustedProxies: %v", errSetTrustedProxies)
-	}
+	ginCtx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	clientip.SetTrustedProxies([]string{"192.0.2.0/24"})
+	t.Cleanup(func() { clientip.SetTrustedProxies(nil) })
 	ginCtx.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", nil)
 	ginCtx.Request.RemoteAddr = "192.0.2.10:43123"
 	ginCtx.Request.Header.Set("X-Forwarded-For", "203.0.113.5")

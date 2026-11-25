@@ -1000,7 +1000,7 @@
           "title": "TLS/SSL Configuration",
           "description": "HTTPS secure connection settings",
           "enable": "Enable TLS",
-          "enable_desc": "Enable HTTPS secure connection",
+          "enable_desc": "Enable HTTPS secure connection. Turning TLS on or off requires a restart; certificate and key file changes reload automatically.",
           "cert": "Certificate File Path",
           "key": "Private Key File Path"
         },

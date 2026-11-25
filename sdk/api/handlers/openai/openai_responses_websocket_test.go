@@ -26,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	internalconfig "xinugate/internal/config"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/interfaces"
 	requestlogging "xinugate/internal/logging"
 	"xinugate/internal/registry"
@@ -6362,10 +6363,9 @@ func TestWebsocketClientAddressUsesGinClientIP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	recorder := httptest.NewRecorder()
-	c, engine := gin.CreateTestContext(recorder)
-	if err := engine.SetTrustedProxies([]string{"0.0.0.0/0", "::/0"}); err != nil {
-		t.Fatalf("SetTrustedProxies: %v", err)
-	}
+	c, _ := gin.CreateTestContext(recorder)
+	clientip.SetTrustedProxies([]string{"0.0.0.0/0", "::/0"})
+	t.Cleanup(func() { clientip.SetTrustedProxies(nil) })
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/responses/ws", nil)
 	req.RemoteAddr = "172.18.0.1:34282"

@@ -11,11 +11,13 @@ import (
 	"xinugate/internal/access"
 	"xinugate/internal/cache"
 	"xinugate/internal/config"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/githubauth"
 	"xinugate/internal/logging"
 	"xinugate/internal/providers"
 	"xinugate/internal/redisqueue"
 	responsesclaude "xinugate/internal/translator/claude/openai/responses"
+	"xinugate/internal/usagehistory"
 	"xinugate/internal/util"
 	"xinugate/internal/webui"
 	"xinugate/sdk/api/handlers/openai"
@@ -199,6 +201,8 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 	}
 	githubauth.SetToken(cfg.GitHubToken)
 	webui.SetCurrentConfig(cfg)
+	clientip.SetTrustedProxies(cfg.TrustedProxies)
+	usagehistory.ApplyConfig(cfg.UsageStatisticsEnabled, s.configFilePath)
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}

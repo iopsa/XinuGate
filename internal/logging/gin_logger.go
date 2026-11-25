@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/util"
 )
 
@@ -88,7 +89,7 @@ func GinLogrusLogger() gin.HandlerFunc {
 		}
 
 		statusCode := c.Writer.Status()
-		clientIP := c.ClientIP()
+		clientIP := clientip.ClientIP(c)
 		method := c.Request.Method
 		errorMessage := c.Errors.ByType(gin.ErrorTypePrivate).String()
 

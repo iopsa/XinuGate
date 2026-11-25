@@ -1071,27 +1071,15 @@ func run() (exitStatus int) {
 // Priority: command-line flag > config file remote-management.base-url > default localhost.
 // setupUsageHistory enables the persistent usage/cost rollup store (sqlite).
 func setupUsageHistory(cfg *config.Config, configFilePath string) {
-	if cfg == nil || !cfg.UsageStatisticsEnabled {
-		usagehistory.SetGlobal(nil)
-		return
-	}
-	if usagehistory.Global() != nil {
+	if cfg == nil {
+		usagehistory.ApplyConfig(false, "")
 		return
 	}
 	dir := ""
 	if trimmed := strings.TrimSpace(configFilePath); trimmed != "" {
 		dir = filepath.Dir(trimmed)
 	}
-	if dir == "" {
-		if wd, errWd := os.Getwd(); errWd == nil {
-			dir = wd
-		}
-	}
-	path := filepath.Join(dir, "usage-history.sqlite")
-	store := usagehistory.NewStore(path, 0)
-	usagehistory.SetGlobal(store)
-	store.StartAutoFlush(30*time.Second, context.Background().Done())
-	log.Infof("usage history enabled: %s", path)
+	usagehistory.ApplyConfig(cfg.UsageStatisticsEnabled, dir)
 }
 
 func resolveManagementBaseURL(flagURL string, cfg *config.Config) string {

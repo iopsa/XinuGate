@@ -229,7 +229,6 @@ export function useConfigDocument({
       const previousCommercialMode = readCommercialModeFromYaml(latestServerYaml);
       const nextCommercialMode = readCommercialModeFromYaml(mergedYaml);
       const commercialModeChanged = previousCommercialMode !== nextCommercialMode;
-      const trustedProxiesChanged = hasTrustedProxiesChange(latestServerYaml, mergedYaml);
 
       if (previewMode === 'visual' && !previewPlan) return;
       writeAttempted = true;
@@ -274,9 +273,6 @@ export function useConfigDocument({
       if (commercialModeChanged) {
         showNotification(t('notification.commercial_mode_restart_required'), 'warning');
       }
-      if (trustedProxiesChanged) {
-        showNotification(t('notification.trusted_proxies_restart_required'), 'warning');
-      }
     } catch (err: unknown) {
       if (!operation.isCurrent()) return;
       const message = configDraftErrorMessage(t, err);
@@ -295,9 +291,6 @@ export function useConfigDocument({
             readCommercialModeFromYaml(previewServerYaml) !== readCommercialModeFromYaml(latestYaml)
           ) {
             showNotification(t('notification.commercial_mode_restart_required'), 'warning');
-          }
-          if (hasTrustedProxiesChange(previewServerYaml, latestYaml)) {
-            showNotification(t('notification.trusted_proxies_restart_required'), 'warning');
           }
         } catch (recoveryError) {
           if (!operation.isCurrent()) return;

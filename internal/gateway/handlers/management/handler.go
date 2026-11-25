@@ -18,6 +18,7 @@ import (
 	"xinugate/internal/buildinfo"
 	"xinugate/internal/config"
 	"xinugate/internal/configsource"
+	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/pluginhost"
 	"xinugate/internal/pluginstore"
 	sdkAuth "xinugate/sdk/auth"
@@ -390,7 +391,7 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 		c.Header("X-XG-BUILD-DATE", buildinfo.BuildDate)
 		c.Header("X-XG-SUPPORT-PLUGIN", pluginhost.SupportPluginHeaderValue())
 
-		clientIP := c.ClientIP()
+		clientIP := clientip.ClientIP(c)
 		localClient := clientIP == "127.0.0.1" || clientIP == "::1"
 
 		// Accept either Authorization: Bearer <key> or X-Management-Key

@@ -24,6 +24,7 @@ import (
 	codexlive "xinugate/internal/client/codex/live"
 	"xinugate/internal/client/musecode"
 	"xinugate/internal/config"
+	"xinugate/internal/gateway/clientip"
 	managementHandlers "xinugate/internal/gateway/handlers/management"
 	"xinugate/internal/gateway/middleware"
 	"xinugate/internal/githubauth"
@@ -147,12 +148,11 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 
 	// Create gin engine
 	engine := gin.New()
-	if errSetTrustedProxies := engine.SetTrustedProxies(cfg.TrustedProxies); errSetTrustedProxies != nil {
-		log.WithError(errSetTrustedProxies).Error("invalid trusted-proxies configuration; forwarded client IP headers will be ignored")
-		if errDisableTrustedProxies := engine.SetTrustedProxies(nil); errDisableTrustedProxies != nil {
-			log.WithError(errDisableTrustedProxies).Error("failed to disable trusted proxy handling")
-		}
-	}
+	// Gin mutates its trusted CIDRs without locking. Keep its own state empty
+	// and resolve ClientIP from a live snapshot instead, so config reloads are
+	// safe while requests are in flight.
+	_ = engine.SetTrustedProxies(nil)
+	clientip.SetTrustedProxies(cfg.TrustedProxies)
 	if optionState.engineConfigurator != nil {
 		optionState.engineConfigurator(engine)
 	}
@@ -347,17 +347,28 @@ func (s *Server) Start() error {
 			}
 			return fmt.Errorf("failed to start HTTPS server: tls.cert or tls.key is empty")
 		}
-		certPair, errLoad := tls.LoadX509KeyPair(certPath, keyPath)
-		if errLoad != nil {
+		certCache := &tlsCertCache{}
+		if _, errLoad := certCache.certificate(certPath, keyPath); errLoad != nil {
 			if errClose := listener.Close(); errClose != nil {
 				log.Errorf("failed to close listener after TLS key pair load failure: %v", errClose)
 			}
 			return fmt.Errorf("failed to start HTTPS server: %v", errLoad)
 		}
 
+		// GetCertificate reads the live config on every handshake so cert/key
+		// rotation applies without a restart. Enabling or disabling TLS still
+		// requires a restart because the listener itself would change.
 		tlsConfig := &tls.Config{
-			Certificates: []tls.Certificate{certPair},
-			NextProtos:   []string{"h2", "http/1.1"},
+			GetCertificate: func(_ *tls.ClientHelloInfo) (*tls.Certificate, error) {
+				current := s.getConfig()
+				if current == nil ||
+					strings.TrimSpace(current.TLS.Cert) == "" ||
+					strings.TrimSpace(current.TLS.Key) == "" {
+					return nil, fmt.Errorf("tls cert or key is empty")
+				}
+				return certCache.certificate(current.TLS.Cert, current.TLS.Key)
+			},
+			NextProtos: []string{"h2", "http/1.1"},
 		}
 		s.server.TLSConfig = tlsConfig
 		if errHTTP2 := http2.ConfigureServer(s.server, &http2.Server{}); errHTTP2 != nil {
