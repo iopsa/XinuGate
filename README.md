@@ -36,7 +36,7 @@ XinuGate receives a standard request, picks an available credential, translates 
 
 ## Installation
 
-Binary downloads and checksums are on the [v0.2.0 release page](https://gitea.com/xinu/XinuGate/releases/tag/v0.2.0). Each installer downloads the right archive and starts the background service.
+Binary downloads and checksums are on the [latest release page](https://gitea.com/xinu/XinuGate/releases). Each installer downloads the right archive and starts the background service.
 
 ### Linux
 
