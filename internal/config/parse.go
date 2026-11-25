@@ -39,6 +39,8 @@ func ParseConfigBytes(data []byte) (*Config, error) {
 	cfg.Discovery.ServiceType = DefaultDiscoveryServiceType
 	cfg.Discovery.Subtypes = []string{"_chat-completions", "_responses", "_messages", "_generate-content", "_interactions"}
 	cfg.RemoteManagement.PanelGitHubRepository = DefaultPanelGitHubRepository
+	// Keep the embedded panel safe by default, matching LoadConfigOptional.
+	cfg.RemoteManagement.DisableAutoUpdatePanel = true
 	cfg.CredentialInFlight = DefaultCredentialInFlightConfig()
 
 	if err := yaml.Unmarshal(data, &cfg); err != nil {

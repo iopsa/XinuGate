@@ -190,7 +190,6 @@ export type VisualConfigValues = {
   rmDisableControlPanel: boolean;
   rmDisableAutoUpdatePanel: boolean;
   rmPanelRepo: string;
-  authDir: string;
   /** Client authentication keys at access.api-keys (never the upstream api-keys map). */
   apiKeysText: string;
   /** Allow unauthenticated model discovery at access.public-models-endpoint. */
@@ -217,6 +216,10 @@ export type VisualConfigValues = {
   authAutoRefreshWorkers: string;
   /** OAuth-only: oauth.providers.antigravity.antigravity-credits. */
   quotaAntigravityCredits: boolean;
+  /** quota-exceeded.switch-project. */
+  quotaSwitchProject: boolean;
+  /** quota-exceeded.switch-preview-model. */
+  quotaSwitchPreviewModel: boolean;
   routingStrategy: RoutingStrategy;
   routingSessionAffinity: boolean;
   routingSessionAffinityTTL: string;
@@ -302,7 +305,6 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   rmDisableControlPanel: false,
   rmDisableAutoUpdatePanel: false,
   rmPanelRepo: '',
-  authDir: '',
   apiKeysText: '',
   publicModelsEndpoint: false,
   pluginsEnabled: false,
@@ -326,6 +328,8 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   gptImage2BaseModel: '',
   authAutoRefreshWorkers: '',
   quotaAntigravityCredits: false,
+  quotaSwitchProject: false,
+  quotaSwitchPreviewModel: false,
   routingStrategy: 'round-robin',
   routingSessionAffinity: false,
   routingSessionAffinityTTL: '',

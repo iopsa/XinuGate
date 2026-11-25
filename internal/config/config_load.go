@@ -211,6 +211,8 @@ func LoadConfigBytes(data []byte, optional bool, writeBack func([]byte) error) (
 	cfg.Discovery.ServiceType = DefaultDiscoveryServiceType
 	cfg.Discovery.Subtypes = []string{"_chat-completions", "_responses", "_messages", "_generate-content", "_interactions"}
 	cfg.RemoteManagement.PanelGitHubRepository = DefaultPanelGitHubRepository
+	// XinuGate ships its own embedded panel; never overwrite it with an upstream asset.
+	cfg.RemoteManagement.DisableAutoUpdatePanel = true
 	cfg.CredentialInFlight = DefaultCredentialInFlightConfig()
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		if optional {

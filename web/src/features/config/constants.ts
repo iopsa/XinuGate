@@ -143,7 +143,6 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   discoveryAdvertiseManagement: ['discoveryAdvertiseManagement'],
   host: ['host'],
   port: ['port'],
-  authDir: ['authDir'],
   apiKeys: ['apiKeysText'],
   publicModelsEndpoint: ['publicModelsEndpoint'],
   tlsEnable: ['tlsEnable'],
@@ -183,6 +182,8 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   streamingNonstreamKeepalive: ['streaming.nonstreamKeepaliveInterval'],
   // ── advanced ──────────────────────────────────────────────────────────────
   quotaAntigravityCredits: ['quotaAntigravityCredits'],
+  quotaSwitchProject: ['quotaSwitchProject'],
+  quotaSwitchPreviewModel: ['quotaSwitchPreviewModel'],
   pluginsEnabled: ['pluginsEnabled'],
   pluginStoreSources: ['pluginStoreSources'],
   pluginStoreAuth: ['pluginStoreAuth'],

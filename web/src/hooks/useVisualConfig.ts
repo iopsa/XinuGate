@@ -1656,7 +1656,6 @@ function getNextDirtyFields(
       'rmSecretKey',
       'rmDisableControlPanel',
       'rmPanelRepo',
-      'authDir',
       'apiKeysText',
       'publicModelsEndpoint',
       'debug',
@@ -1670,6 +1669,8 @@ function getNextDirtyFields(
       'maxRetryInterval',
       'wsAuth',
       'quotaAntigravityCredits',
+      'quotaSwitchProject',
+      'quotaSwitchPreviewModel',
       'routingStrategy',
       'routingSessionAffinity',
       'routingSessionAffinityTTL',
@@ -1860,6 +1861,7 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
   const streaming = asRecord(v8Requests?.['streaming']);
   const plugins = asRecord(parsed.plugins);
   const antigravity = asRecord(v8OauthProviders?.['antigravity']);
+  const quotaExceeded = asRecord(parsed['quota-exceeded']);
   const devin = asRecord(v8OauthProviders?.['devin']);
   const claudeHeaderDefaults = asRecord(v8UpstreamClaude?.['header-defaults']);
   const codexHeaderDefaults = asRecord(v8OauthProvidersCodex?.['header-defaults']);
@@ -1885,7 +1887,6 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
         ? remoteManagement['panel-github-repository']
         : '',
 
-    authDir: typeof v8Oauth?.['auth-dir'] === 'string' ? v8Oauth?.['auth-dir'] : '',
     apiKeysText: parseApiKeysText(asRecord(parsed.access)?.['api-keys']),
     publicModelsEndpoint: Boolean(asRecord(parsed.access)?.['public-models-endpoint']),
     pluginsEnabled: Boolean(plugins?.enabled),
@@ -1965,6 +1966,8 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
         : '',
 
     quotaAntigravityCredits: Boolean(antigravity?.['antigravity-credits'] ?? false),
+    quotaSwitchProject: Boolean(quotaExceeded?.['switch-project'] ?? false),
+    quotaSwitchPreviewModel: Boolean(quotaExceeded?.['switch-preview-model'] ?? false),
 
     routingStrategy: parseRoutingStrategy(routing?.strategy),
     routingSessionAffinity: Boolean(routing?.['session-affinity']),
@@ -2194,7 +2197,6 @@ export function useVisualConfig() {
           deleteIfMapEmpty(doc, ['management']);
         }
 
-        if (dirtyFields.has('authDir')) setStringInDoc(doc, ['oauth', 'auth-dir'], values.authDir);
         if (dirtyFields.has('apiKeysText')) {
           const apiKeys = values.apiKeysText
             .split('\n')
@@ -2481,6 +2483,20 @@ export function useVisualConfig() {
             ['oauth', 'providers', 'antigravity', 'antigravity-credits'],
             values.quotaAntigravityCredits
           );
+        }
+
+        if (dirtyFields.has('quotaSwitchProject') || dirtyFields.has('quotaSwitchPreviewModel')) {
+          ensureMapInDoc(doc, ['quota-exceeded']);
+          if (dirtyFields.has('quotaSwitchProject')) {
+            setBooleanInDoc(doc, ['quota-exceeded', 'switch-project'], values.quotaSwitchProject);
+          }
+          if (dirtyFields.has('quotaSwitchPreviewModel')) {
+            setBooleanInDoc(
+              doc,
+              ['quota-exceeded', 'switch-preview-model'],
+              values.quotaSwitchPreviewModel
+            );
+          }
         }
 
         const routingDirty =

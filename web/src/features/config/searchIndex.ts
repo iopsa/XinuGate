@@ -323,12 +323,6 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     yamlKeys: ['server', 'port'],
   },
   {
-    fieldId: 'authDir',
-    sectionId: 'connectivity',
-    labelKey: L('sections.auth.auth_dir'),
-    yamlKeys: ['oauth', 'auth-dir'],
-  },
-  {
     fieldId: 'apiKeys',
     sectionId: 'connectivity',
     labelKey: L('api_keys.label'),
@@ -563,6 +557,20 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     sectionId: 'advanced',
     labelKey: L('sections.advanced.antigravity_credits'),
     yamlKeys: ['oauth', 'providers', 'antigravity', 'antigravity-credits'],
+  },
+  {
+    fieldId: 'quotaSwitchProject',
+    sectionId: 'advanced',
+    labelKey: L('sections.quota.switch_project'),
+    hintKey: L('sections.quota.switch_project_desc'),
+    yamlKeys: ['quota-exceeded', 'switch-project'],
+  },
+  {
+    fieldId: 'quotaSwitchPreviewModel',
+    sectionId: 'advanced',
+    labelKey: L('sections.quota.switch_preview_model'),
+    hintKey: L('sections.quota.switch_preview_model_desc'),
+    yamlKeys: ['quota-exceeded', 'switch-preview-model'],
   },
   {
     fieldId: 'pluginsEnabled',

@@ -38,15 +38,6 @@ export function SectionConnectivity({
       <SettingList>
         <HostField {...fieldProps} />
         <PortField {...fieldProps} error={getValidationMessage(t, validationErrors?.port)} />
-        <TextSetting
-          fieldId="authDir"
-          size="lg"
-          label={t('config_management.visual.sections.auth.auth_dir')}
-          placeholder="~/.cli-proxy-api"
-          value={values.authDir}
-          onChange={(authDir) => onChange({ authDir })}
-          disabled={disabled}
-        />
       </SettingList>
 
       <ApiKeysField {...fieldProps} />

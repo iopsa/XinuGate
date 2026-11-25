@@ -135,6 +135,27 @@ export function SectionAdvanced({
             />
           </SettingList>
           <SettingList
+            title={t('config_management.visual.sections.quota.title')}
+            description={t('config_management.visual.sections.quota.description')}
+          >
+            <ToggleSetting
+              fieldId="quotaSwitchProject"
+              label={t('config_management.visual.sections.quota.switch_project')}
+              description={t('config_management.visual.sections.quota.switch_project_desc')}
+              checked={values.quotaSwitchProject}
+              disabled={disabled}
+              onChange={(quotaSwitchProject) => onChange({ quotaSwitchProject })}
+            />
+            <ToggleSetting
+              fieldId="quotaSwitchPreviewModel"
+              label={t('config_management.visual.sections.quota.switch_preview_model')}
+              description={t('config_management.visual.sections.quota.switch_preview_model_desc')}
+              checked={values.quotaSwitchPreviewModel}
+              disabled={disabled}
+              onChange={(quotaSwitchPreviewModel) => onChange({ quotaSwitchPreviewModel })}
+            />
+          </SettingList>
+          <SettingList
             title={t('config_management.visual.sections.system.antigravity_sensitive_words')}
           >
             {/*  InfoTip */}
