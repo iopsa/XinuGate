@@ -74,3 +74,4 @@ docker-compose.override.yml
 # Build artifacts (never commit; large binaries)
 /server
 /xinugate
+/xinugate-staging

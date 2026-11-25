@@ -2,10 +2,13 @@
 # XinuGate installer for Linux and macOS.
 #
 # Downloads a release binary from Gitea, verifies its SHA-256 checksum,
-# installs it locally and prints the first-run setup steps. This script never
-# starts a service or generates credentials by itself.
+# installs it locally and prints the first-run setup steps. By default it
+# never touches a service or generates credentials by itself; pass
+# --install-service (Linux, root) to also install and (re)start a systemd
+# unit, or --no-service to select the default explicitly.
 #
 #   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | bash
+#   curl -fsSL https://gitea.com/xinu/XinuGate/raw/branch/main/installers/install.sh | bash -s -- --install-service
 #
 # Environment overrides:
 #   VERSION=v0.2.0     Pin a release (default: latest Gitea release)
@@ -141,6 +144,70 @@ verify_checksum() {
   log "SHA-256 verified for ${name}"
 }
 
+# Service installation is opt-in and Linux-only. The installer never
+# touches a service by default; --install-service writes a systemd unit
+# matching what v0.2.0 honors (bare binary plus DATA_DIR; no --config flag,
+# no SQLITESTORE_* variables, no config.yaml is generated - the binary
+# seeds its SQLite config document on first run) and (re)starts it.
+# --no-service selects the default explicitly, for scripts migrating from
+# the old installer. The old installer stopped the service without
+# starting it again; this script never performs a bare stop: an active
+# service is restarted, an inactive one is started.
+WANT_SERVICE=0
+WANT_NO_SERVICE=0
+for arg in "$@"; do
+  case "$arg" in
+    --install-service) WANT_SERVICE=1 ;;
+    --no-service) WANT_NO_SERVICE=1 ;;
+    -h|--help)
+      log "Usage: install.sh [--install-service|--no-service]"
+      log "  --install-service  Install and (re)start a systemd service (Linux, root only)"
+      log "  --no-service       Do not touch any service (default)"
+      exit 0
+      ;;
+    *) fail "unknown argument: ${arg} (see --help)" ;;
+  esac
+done
+if [[ "$WANT_SERVICE" == "1" && "$WANT_NO_SERVICE" == "1" ]]; then
+  fail "--install-service and --no-service are mutually exclusive"
+fi
+
+install_service() {
+  local bin_dir="$1" data_path="$2"
+  [[ "$OS" == "linux" ]] || fail "--install-service is only supported on Linux"
+  [[ "$(id -u)" == "0" ]] || fail "--install-service requires root (run with sudo)"
+  command -v systemctl >/dev/null 2>&1 || fail "systemctl is required for --install-service"
+  local unit_path="/etc/systemd/system/xinugate.service"
+  cat > "$unit_path" <<EOF
+[Unit]
+Description=XinuGate AI Gateway
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=${data_path}
+Environment=DATA_DIR=${data_path}
+ExecStart=${bin_dir}/xinugate
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  chmod 0644 "$unit_path"
+  systemctl daemon-reload
+  systemctl enable xinugate.service >/dev/null
+  if systemctl is-active --quiet xinugate.service; then
+    systemctl restart xinugate.service
+    log "Restarted xinugate.service"
+  else
+    systemctl start xinugate.service
+    log "Started xinugate.service"
+  fi
+}
+
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
 
@@ -205,13 +272,22 @@ else
   log "Installed ${RELEASE_VERSION} to ${INSTALL_DIR}/xinugate"
 fi
 
+if [[ "$WANT_SERVICE" == "1" ]]; then
+  install_service "$INSTALL_DIR" "$DATA_PATH"
+fi
+
 case ":${PATH}:" in
   *":${INSTALL_DIR}:"*) ;;
   *) log "Add the install directory to your PATH: export PATH=\"${INSTALL_DIR}:\$PATH\"" ;;
 esac
 
 log ""
-log "First-run setup (no service was started):"
+if [[ "$WANT_SERVICE" == "1" ]]; then
+  log "Service installed: xinugate.service is running with DATA_DIR=${DATA_PATH}."
+  log "  Open http://127.0.0.1:20128/ and finish setup in the Web UI."
+  log "  Manage it with: systemctl status xinugate.service"
+else
+  log "First-run setup (no service was started):"
 log "  1. Optionally set credentials before the first run:"
 log "       export INITIAL_PASSWORD='choose-a-login-key'"
 log "       export XINUGATE_API_KEY='choose-a-client-key'"
@@ -220,5 +296,6 @@ log "       export DATA_DIR='${DATA_PATH}'"
 log "       '${INSTALL_DIR}/xinugate'"
 log "     It prints the login key and client API key on first run."
 log "  3. Open http://127.0.0.1:20128/ and finish setup in the Web UI."
+fi
 log ""
 log "Data directory: ${DATA_PATH}"

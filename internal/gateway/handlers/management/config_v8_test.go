@@ -116,7 +116,11 @@ func TestConfigV8MigrationAndLegacyAPI(t *testing.T) {
 	}
 }
 
-func TestConfigV8CommentsUnknownLegacySectionsOnWrite(t *testing.T) {
+// TestConfigV8PreservesUnknownLegacySectionsOnWrite pins the preserve
+// behaviour for management writes: unknown top-level sections stay live
+// in the document (and are only warned about) instead of being commented
+// out, so a write never silently deactivates live settings.
+func TestConfigV8PreservesUnknownLegacySectionsOnWrite(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	raw := "home: {enabled: true, host: ignored.example}\nenable-gemini-cli-endpoint: false\nformer-feature: {mode: old}\nserver: {port: 8317}\nproxy-url: \"\"\n"
@@ -142,14 +146,39 @@ func TestConfigV8CommentsUnknownLegacySectionsOnWrite(t *testing.T) {
 			t.Fatalf("%s %s: status=%d body=%s", method, url, recorder.Code, recorder.Body.String())
 		}
 	}
+	// Read-only GET must not modify the file on disk.
 	request(http.MethodGet, "/v8/management/config", "", http.StatusOK)
-	request(http.MethodPatch, "/v8/management/config", `{"server":{"port":"invalid"}}`, http.StatusUnprocessableEntity)
-	request(http.MethodPatch, "/v8/management/config", `{"home":{"enabled":true}}`, http.StatusBadRequest)
-	request(http.MethodPatch, "/v8/management/config", `{"unknown-setting":true}`, http.StatusBadRequest)
-	saved, err := os.ReadFile(path)
-	if err != nil || string(saved) != raw {
-		t.Fatalf("read or failed write changed the config: %v", err)
+	if saved, err := os.ReadFile(path); err != nil || string(saved) != raw {
+		t.Fatalf("read-only GET changed the config: %v", err)
 	}
+	request(http.MethodPatch, "/v8/management/config", `{"server":{"port":"invalid"}}`, http.StatusUnprocessableEntity)
+	// PATCHing an unknown section now succeeds: it is preserved live in the
+	// document instead of being rejected.
+	request(http.MethodPatch, "/v8/management/config", `{"home":{"enabled":true}}`, http.StatusOK)
+	request(http.MethodPatch, "/v8/management/config", `{"unknown-setting":true}`, http.StatusOK)
+	assertPreserved := func(saved []byte) {
+		t.Helper()
+		var doc yaml.Node
+		if err := yaml.Unmarshal(saved, &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"home", "enable-gemini-cli-endpoint", "former-feature", "unknown-setting"} {
+			if configV8Node(doc.Content[0], []string{key}) == nil {
+				t.Fatalf("unknown legacy section %s did not survive the write", key)
+			}
+			if strings.Count(string(saved), key+":") != 1 || strings.Contains(string(saved), "# "+key+":") {
+				t.Fatalf("unknown legacy section %s was lost, duplicated, or commented out", key)
+			}
+		}
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = config.ValidateV8Config(saved); err != nil {
+		t.Fatalf("saved file is invalid: %v", err)
+	}
+	assertPreserved(saved)
 	request(http.MethodPut, "/v8/management/config/requests/proxy-url", `"direct"`, http.StatusOK)
 	saved, err = os.ReadFile(path)
 	if err != nil {
@@ -158,14 +187,10 @@ func TestConfigV8CommentsUnknownLegacySectionsOnWrite(t *testing.T) {
 	if err = config.ValidateV8Config(saved); err != nil {
 		t.Fatalf("saved file contains invalid legacy fields: %v", err)
 	}
+	assertPreserved(saved)
 	var doc yaml.Node
 	if err = yaml.Unmarshal(saved, &doc); err != nil {
 		t.Fatal(err)
-	}
-	for _, key := range []string{"home", "enable-gemini-cli-endpoint", "former-feature"} {
-		if configV8Node(doc.Content[0], []string{key}) != nil || !strings.Contains(string(saved), "# "+key+":") {
-			t.Fatalf("unknown legacy section %s was not commented on disk", key)
-		}
 	}
 	if url := configV8Node(doc.Content[0], []string{"requests", "proxy-url"}); url == nil || url.Value != "direct" {
 		t.Fatal("path update did not persist the proxy URL")
@@ -179,11 +204,7 @@ func TestConfigV8CommentsUnknownLegacySectionsOnWrite(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"home", "enable-gemini-cli-endpoint", "former-feature"} {
-		if strings.Count(string(saved), "# "+key+":") != 1 {
-			t.Fatalf("subsequent write or deletion lost or duplicated %s comments", key)
-		}
-	}
+	assertPreserved(saved)
 }
 
 func TestConfigV8CommentsUnknownNestedFieldsOnWrite(t *testing.T) {
@@ -1136,7 +1157,9 @@ codex:
 	migrationWarnings := func() []string {
 		var out []string
 		for _, entry := range hook.AllEntries() {
-			if entry.Level <= log.WarnLevel && strings.Contains(entry.Message, "commented out during v8 migration") {
+			// Top-level sections are preserved ("kept as-is"); only unknown
+			// fields nested under known sections are still commented out.
+			if entry.Level <= log.WarnLevel && (strings.Contains(entry.Message, "commented out during v8 migration") || strings.Contains(entry.Message, "kept as-is in the document")) {
 				out = append(out, entry.Message)
 			}
 		}
@@ -1208,7 +1231,7 @@ codex:
 	}
 
 	// Whole-document PUT that sends back the projected GET YAML (retaining the
-	// archived # codex: comment) persists the commented-out migration and must warn once.
+	// preserved codex: section) persists it live and must warn once.
 	roundTripPath := filepath.Join(t.TempDir(), "roundtrip-config.yaml")
 	if errWriteRT := os.WriteFile(roundTripPath, []byte(raw), 0o600); errWriteRT != nil {
 		t.Fatal(errWriteRT)
@@ -1237,8 +1260,8 @@ codex:
 		t.Fatalf("round-trip PUT /v8/management/config.yaml: status=%d body=%s", rtPut.Code, rtPut.Body.String())
 	}
 	rtDisk, errRTDisk := os.ReadFile(roundTripPath)
-	if errRTDisk != nil || !strings.Contains(string(rtDisk), "# codex:") {
-		t.Fatalf("expected archived # codex: comment on disk after round-trip PUT, err=%v content=%s", errRTDisk, string(rtDisk))
+	if errRTDisk != nil || !strings.Contains(string(rtDisk), "codex:") || strings.Contains(string(rtDisk), "# codex:") {
+		t.Fatalf("expected preserved live codex: section on disk after round-trip PUT, err=%v content=%s", errRTDisk, string(rtDisk))
 	}
 	if warningsAfterRTPut := migrationWarnings(); len(warningsAfterRTPut) != 1 || !strings.Contains(warningsAfterRTPut[0], `"codex"`) {
 		t.Fatalf("expected one migration warning for \"codex\" on round-trip PUT, got %d: %v", len(warningsAfterRTPut), warningsAfterRTPut)

@@ -154,7 +154,8 @@ func (h *Handler) SaveConfigWithSettings(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_config", "message": errValidate.Error()})
 		return
 	}
-	normalized, _, _, errNormalize = config.NormalizeConfigLayoutSilent(normalized, true)
+	var finalCommented []config.ArchivedV8Section
+	normalized, _, finalCommented, errNormalize = config.NormalizeConfigLayoutSilent(normalized, true)
 	if errNormalize != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_config", "message": errNormalize.Error()})
 		return
@@ -164,6 +165,9 @@ func (h *Handler) SaveConfigWithSettings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write_failed", "message": errSave.Error()})
 		return
 	}
+	// Warn only after the document is persisted, mirroring the YAML upload
+	// flow: unknown sections were preserved, not dropped.
+	config.WarnUnrecognizedV8Sections(finalCommented)
 	next, errLoad := configsource.Load(src, false)
 	if errLoad != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "reload_failed", "message": errLoad.Error()})

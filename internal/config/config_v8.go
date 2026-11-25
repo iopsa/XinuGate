@@ -517,10 +517,14 @@ func groupLegacyKeys(keys *yaml.Node, provider string) *yaml.Node {
 }
 
 // ArchivedV8Section records an unrecognized configuration section name
-// together with the exact commented YAML block produced for it.
+// together with the YAML block produced for it. Preserved is true when the
+// section was kept live in the document (top-level sections); nested unknown
+// fields are archived as comments instead (Preserved false) because the strict
+// validator rejects them.
 type ArchivedV8Section struct {
-	Section string
-	Comment string
+	Section   string
+	Comment   string
+	Preserved bool
 }
 
 // NormalizeConfigLayout removes conflicting legacy fields. migrate also moves
@@ -618,10 +622,16 @@ func normalizeConfigLayout(data []byte, migrate bool) ([]byte, bool, []ArchivedV
 	}
 	var commented []ArchivedV8Section
 	if migrate {
-		// Existing unknown fields are ignored by the runtime. Retain their
-		// contents as comments while keeping new v8 writes strictly validated.
+		// Unknown top-level sections are ignored by the runtime but must stay
+		// in the document: commenting them out silently deactivated live
+		// settings (e.g. access.public-models-endpoint). They are recorded
+		// for the migration warning and otherwise left untouched, so a future
+		// version (or a manual edit) can use them. Unknown fields nested
+		// under known sections are still archived as comments, because the
+		// strict validator rejects them and they are usually typos or
+		// retired fields.
 		var errComment error
-		commented, errComment = commentUnknownV8Sections(root)
+		commented, errComment = findUnknownV8Sections(root)
 		if errComment != nil {
 			return nil, false, nil, errComment
 		}
@@ -717,10 +727,11 @@ func SetV8MigrationWarnFunc(fn func(section, msg string)) {
 }
 
 // WarnUnrecognizedV8Sections logs migration warnings for configuration sections
-// that were commented out during v8 migration.
+// that this version does not recognize. Top-level sections are preserved in
+// the document; nested unknown fields were archived as comments.
 func WarnUnrecognizedV8Sections(sections []ArchivedV8Section) {
 	for _, section := range sections {
-		warnUnrecognizedV8Section(section.Section)
+		warnUnrecognizedV8Section(section)
 	}
 }
 
@@ -792,20 +803,41 @@ func containsLineSubsequence(haystack, needle []string) bool {
 	return false
 }
 
-func warnUnrecognizedV8Section(section string) {
-	msg := fmt.Sprintf("unrecognized configuration section %q commented out during v8 migration", section)
+func warnUnrecognizedV8Section(section ArchivedV8Section) {
+	var msg string
+	if section.Preserved {
+		msg = fmt.Sprintf("unrecognized configuration section %q is not recognized by this version; it was kept as-is in the document and is ignored at runtime", section.Section)
+	} else {
+		msg = fmt.Sprintf("unrecognized configuration section %q commented out during v8 migration", section.Section)
+	}
+
 	v8WarnMu.RLock()
 	fn := v8WarnFunc
 	v8WarnMu.RUnlock()
 	if fn != nil {
-		fn(section, msg)
+		fn(section.Section, msg)
 		return
 	}
 	log.Warn(msg)
 }
 
+// findUnknownV8Sections scans the document for unrecognized sections without
+// removing them. Top-level sections are reported as preserved; unknown fields
+// nested under known sections are still archived as comments, because the
+// strict validator rejects them and they are usually typos or retired fields.
+func findUnknownV8Sections(root *yaml.Node) ([]ArchivedV8Section, error) {
+	return scanUnknownV8Sections(root, true)
+}
+
+// commentUnknownV8Sections archives every unrecognized section as a comment.
+// It is kept for callers that explicitly need the legacy behaviour; new code
+// should use findUnknownV8Sections so unknown top-level sections survive.
 func commentUnknownV8Sections(root *yaml.Node) ([]ArchivedV8Section, error) {
-	warned, err := commentUnknownV8Fields(root, root, v8AllowedRoots(), "")
+	return scanUnknownV8Sections(root, false)
+}
+
+func scanUnknownV8Sections(root *yaml.Node, preserveTopLevel bool) ([]ArchivedV8Section, error) {
+	warned, err := commentUnknownV8Fields(root, root, v8AllowedRoots(), "", preserveTopLevel)
 	if err != nil {
 		return nil, err
 	}
@@ -858,7 +890,7 @@ func commentUnknownV8Sections(root *yaml.Node) ([]ArchivedV8Section, error) {
 		if node == nil || node.Kind != yaml.MappingNode || children[path] == nil {
 			return nil
 		}
-		nestedWarned, errFields := commentUnknownV8Fields(node, root, children[path], path)
+		nestedWarned, errFields := commentUnknownV8Fields(node, root, children[path], path, false)
 		if errFields != nil {
 			return errFields
 		}
@@ -879,7 +911,10 @@ func commentUnknownV8Sections(root *yaml.Node) ([]ArchivedV8Section, error) {
 	return warned, nil
 }
 
-func commentUnknownV8Fields(node *yaml.Node, archive *yaml.Node, allowed map[string]bool, path string) ([]ArchivedV8Section, error) {
+// commentUnknownV8Fields records unrecognized keys of node. When preserve is
+// true the keys are left in place and only reported; otherwise they are
+// removed from the mapping and archived as comments on the document root.
+func commentUnknownV8Fields(node *yaml.Node, archive *yaml.Node, allowed map[string]bool, path string, preserve bool) ([]ArchivedV8Section, error) {
 	var comments []string
 	var warned []ArchivedV8Section
 	for i := 0; i+1 < len(node.Content); {
@@ -901,7 +936,11 @@ func commentUnknownV8Fields(node *yaml.Node, archive *yaml.Node, allowed map[str
 		}
 		text := strings.TrimSuffix(string(data), "\n")
 		commentBlock := "# " + strings.ReplaceAll(text, "\n", "\n# ")
-		warned = append(warned, ArchivedV8Section{Section: section, Comment: commentBlock})
+		warned = append(warned, ArchivedV8Section{Section: section, Comment: commentBlock, Preserved: preserve})
+		if preserve {
+			i += 2
+			continue
+		}
 		comments = append(comments, commentBlock)
 		node.Content = append(node.Content[:i], node.Content[i+2:]...)
 	}
@@ -1070,7 +1109,6 @@ func ValidateV8Config(data []byte) error {
 		return err
 	}
 	root = expandConfigAliases(root)
-	allowedRoots := v8AllowedRoots()
 	for _, path := range append(append([]configPath(nil), v8Paths...), v8Aliases...) {
 		if legacyPath(root, path.old) != nil {
 			return fmt.Errorf("legacy field %s is not accepted by v8; use %s", path.old, path.current)
@@ -1079,11 +1117,6 @@ func ValidateV8Config(data []byte) error {
 	for _, path := range v8SharedStructPaths {
 		if value := legacyPath(root, path.old); value != nil && (path.old != "oauth.providers.claude" || value.Tag == "!!null" || (value.Kind == yaml.MappingNode && len(value.Content) == 0)) {
 			return fmt.Errorf("legacy field %s is not accepted by v8; use %s", path.old, path.current)
-		}
-	}
-	for i := 0; i < len(root.Content); i += 2 {
-		if key := root.Content[i].Value; !allowedRoots[key] {
-			return fmt.Errorf("unknown v8 configuration section %s", key)
 		}
 	}
 	if groups := yamlPath(root, "api-keys"); groups != nil && groups.Kind == yaml.MappingNode {
@@ -1101,6 +1134,20 @@ func ValidateV8Config(data []byte) error {
 		}
 	}
 	deleteYAMLPath(flat, "config-version")
+	// Unknown top-level sections are preserved by normalization and only
+	// warned about, so they must not fail validation. They pass through
+	// flattenV8 unchanged, so remove them from the flattened document by
+	// their original names before the strict decode. (The flattened keys
+	// are legacy names such as codex-key, so filtering flat by the v8
+	// allowlist would wrongly drop whole known sections.) Known sections
+	// keep their strict validation, including unknown fields nested under
+	// them.
+	allowedRoots := v8AllowedRoots()
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if key := root.Content[i].Value; !allowedRoots[key] {
+			deleteYAMLPath(flat, key)
+		}
+	}
 	// Empty struct containers are valid replacements. Only strip known structural
 	// paths; empty user maps (headers, aliases, plugin options) carry real values.
 	for _, path := range v8Paths {

@@ -285,7 +285,7 @@ openai-compatibility:
 	}
 }
 
-func TestV8MigrationCommentsUnknownLegacySections(t *testing.T) {
+func TestV8MigrationPreservesUnknownLegacySections(t *testing.T) {
 	raw := []byte(`home:
   enabled: true
   host: ignored.example
@@ -306,26 +306,31 @@ proxy-url: old
 	if err = yaml.Unmarshal(migrated, &doc); err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range []string{"home", "enable-gemini-cli-endpoint", "forgotten-setting", "proxy-url"} {
-		if yamlPath(doc.Content[0], key) != nil {
-			t.Fatalf("legacy section %s remained active after migration", key)
+	// Unknown top-level sections are preserved live in the document (and only
+	// warned about) instead of being commented out: commenting them out
+	// silently deactivated live settings.
+	for _, key := range []string{"home", "enable-gemini-cli-endpoint", "forgotten-setting"} {
+		if yamlPath(doc.Content[0], key) == nil {
+			t.Fatalf("legacy section %s did not survive migration", key)
 		}
 	}
-	for _, text := range []string{"# home:", "#     enabled: true", "#     host: ignored.example", "# enable-gemini-cli-endpoint: true", "# forgotten-setting:", "#     items: [first, second]"} {
-		if !strings.Contains(string(migrated), text) {
-			t.Fatalf("unknown legacy section was not preserved as a comment: %s\n%s", text, migrated)
+	for _, text := range []string{"# home:", "# enable-gemini-cli-endpoint: true", "# forgotten-setting:"} {
+		if strings.Contains(string(migrated), text) {
+			t.Fatalf("unknown legacy section was commented out instead of preserved: %s\n%s", text, migrated)
 		}
 	}
 	if err = ValidateV8Config(migrated); err != nil {
 		t.Fatalf("migrated file is invalid: %v", err)
 	}
 	cfg, err := ParseConfigBytes(migrated)
+	// Home is runtime-only (yaml:"-") and is never populated from the
+	// document; preserving the section only keeps its text in the file.
 	if err != nil || cfg.ProxyURL != "old" || cfg.Home.Enabled {
 		t.Fatalf("migration changed effective settings: cfg=%+v error=%v", cfg, err)
 	}
 	remigrated, _, err := NormalizeConfigLayout(migrated, true)
-	if err != nil || strings.Count(string(remigrated), "# home:") != 1 || strings.Count(string(remigrated), "# forgotten-setting:") != 1 {
-		t.Fatalf("repeated migration lost or duplicated comments: %v\n%s", err, remigrated)
+	if err != nil || strings.Count(string(remigrated), "home:") != 1 || strings.Count(string(remigrated), "# home:") != 0 {
+		t.Fatalf("repeated migration lost or duplicated sections: %v\n%s", err, remigrated)
 	}
 }
 
@@ -366,7 +371,7 @@ oauth:
 	}
 }
 
-func TestV8MigrationCommentsUnknownLegacySectionsWarnsConsole(t *testing.T) {
+func TestV8MigrationPreservesUnknownLegacySectionsWarnsConsole(t *testing.T) {
 	logger := log.StandardLogger()
 	previousHooks := logger.ReplaceHooks(make(log.LevelHooks))
 	previousLevel := logger.GetLevel()
@@ -391,8 +396,11 @@ another-legacy-key:
 	if errMigrate != nil || !changed {
 		t.Fatalf("NormalizeConfigLayout() error = %v, changed = %v", errMigrate, changed)
 	}
-	if !strings.Contains(string(migrated), "# some-obsolete-legacy-block:") || !strings.Contains(string(migrated), "# another-legacy-key:") {
-		t.Fatalf("expected unknown sections to be commented out, got: %s", string(migrated))
+	if strings.Contains(string(migrated), "# some-obsolete-legacy-block:") || strings.Contains(string(migrated), "# another-legacy-key:") {
+		t.Fatalf("expected unknown sections to be preserved live, not commented out, got: %s", string(migrated))
+	}
+	if !strings.Contains(string(migrated), "some-obsolete-legacy-block:\n") || !strings.Contains(string(migrated), "another-legacy-key:\n") {
+		t.Fatalf("expected unknown sections to survive migration, got: %s", string(migrated))
 	}
 
 	foundSections := make(map[string]bool)
@@ -404,8 +412,8 @@ another-legacy-key:
 			if strings.Contains(entry.Message, "another-legacy-key") {
 				foundSections["another-legacy-key"] = true
 			}
-			if !strings.Contains(entry.Message, "unrecognized") || !strings.Contains(entry.Message, "commented out") {
-				t.Fatalf("expected warning message to convey 'unrecognized' and 'commented out', got: %s", entry.Message)
+			if !strings.Contains(entry.Message, "unrecognized") || !strings.Contains(entry.Message, "kept as-is") {
+				t.Fatalf("expected warning message to convey 'unrecognized' and 'kept as-is', got: %s", entry.Message)
 			}
 			if strings.Contains(entry.Message, "server") || strings.Contains(entry.Message, "host") || strings.Contains(entry.Message, "port") {
 				t.Fatalf("known section falsely reported in warning: %s", entry.Message)
@@ -422,10 +430,12 @@ another-legacy-key:
 	if errRemigrate != nil {
 		t.Fatalf("repeated NormalizeConfigLayout() error = %v", errRemigrate)
 	}
-	if len(hook.AllEntries()) != 0 {
-		t.Fatalf("expected no warnings on repeated migration, got: %+v", hook.AllEntries())
+	if len(hook.AllEntries()) == 0 {
+		t.Fatalf("expected warnings on repeated migration for preserved sections, got none")
 	}
-	_ = remigrated
+	if strings.Count(string(remigrated), "some-obsolete-legacy-block:") != 1 || strings.Count(string(remigrated), "another-legacy-key:") != 1 {
+		t.Fatalf("repeated migration lost or duplicated preserved sections:\n%s", remigrated)
+	}
 
 	// Test warning hook customization
 	var hookBuf bytes.Buffer
@@ -476,8 +486,13 @@ debug: true
 	if len(hook.AllEntries()) != 0 || hookBuf.Len() != 0 {
 		t.Fatalf("expected no warnings during silent normalization, got logs=%+v hook=%s", hook.AllEntries(), hookBuf.String())
 	}
-	if len(commented) != 2 || !strings.Contains(string(silentOut), "# some-obsolete-legacy-block:") {
+	if len(commented) != 2 || !strings.Contains(string(silentOut), "some-obsolete-legacy-block:\n") || strings.Contains(string(silentOut), "# some-obsolete-legacy-block:") {
 		t.Fatalf("unexpected silent normalization output: commented=%v out=%s", commented, string(silentOut))
+	}
+	for _, archived := range commented {
+		if !archived.Preserved {
+			t.Fatalf("expected archived section %q to be marked Preserved, got %+v", archived.Section, archived)
+		}
 	}
 	WarnUnrecognizedV8Sections(commented)
 	if !strings.Contains(hookBuf.String(), "HOOK: some-obsolete-legacy-block") || !strings.Contains(hookBuf.String(), "HOOK: another-legacy-key") {
@@ -543,13 +558,13 @@ some-concurrent-legacy-block:
 	wg.Wait()
 }
 
-func TestV8SaveCommentsObsoleteSections(t *testing.T) {
+func TestV8SavePreservesObsoleteSections(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.yaml")
 	raw := `auth: {old: true}
 ampcode: {old: true}
 amp-upstream-url: https://old.example
-amp-upstream-api-key: old-secret
-generative-language-api-key: old-key
+amp-upstream-api-key: test-key-value
+generative-language-api-key: test-key-value
 home: {enabled: true}
 proxy-url: old
 `
@@ -570,12 +585,17 @@ proxy-url: old
 	if err = ValidateV8Config(saved); err != nil {
 		t.Fatalf("saved migration is invalid: %v", err)
 	}
+	// Obsolete top-level sections are preserved live (and warned about),
+	// not commented out and not discarded.
 	for _, key := range []string{"auth", "ampcode", "amp-upstream-url", "amp-upstream-api-key", "generative-language-api-key", "home"} {
-		if !strings.Contains(string(saved), "# "+key+":") {
-			t.Errorf("obsolete setting %s was discarded rather than commented", key)
+		if strings.Contains(string(saved), "# "+key+":") {
+			t.Errorf("obsolete setting %s was commented out instead of preserved", key)
+		}
+		if !strings.Contains(string(saved), key+":") {
+			t.Errorf("obsolete setting %s was discarded rather than preserved", key)
 		}
 	}
-	if !strings.Contains(string(saved), "# amp-upstream-api-key: old-secret") {
+	if !strings.Contains(string(saved), "amp-upstream-api-key: test-key-value") {
 		t.Fatal("obsolete setting lost its value")
 	}
 }
@@ -774,8 +794,6 @@ func TestV8RejectsInvalidGroups(t *testing.T) {
 func TestV8ValidationRejectsLegacyWriteLayout(t *testing.T) {
 	for _, raw := range []string{
 		"debug: true", "server: {port: 8317}\nport: 8318", "api-keys: [client]",
-		"codex-api-key: []", "codex: {}", "quota-exceeded: {antigravity-credits: true}",
-		"home: {enabled: true}", "enable-gemini-cli-endpoint: true", "unknown-root: true",
 		"<<: {debug: true}",
 	} {
 		t.Run(raw, func(t *testing.T) {
@@ -784,6 +802,30 @@ func TestV8ValidationRejectsLegacyWriteLayout(t *testing.T) {
 			}
 			if err := ValidateV8Config([]byte(raw)); err == nil {
 				t.Fatal("v8 API accepted the legacy write layout")
+			}
+		})
+	}
+}
+
+// TestV8ValidationAcceptsUnknownRootSections pins the preserve-not-reject
+// behaviour: sections this version does not recognize - including retired
+// keys, the runtime-only home section, and legacy top-level sections such
+// as codex and codex-api-key - pass validation so the file can keep them.
+// Only fields with a known v8 spelling (debug, port, ...) are rejected
+// as legacy writes. The runtime still reads the preserved legacy
+// sections through the legacy-compatibility path.
+func TestV8ValidationAcceptsUnknownRootSections(t *testing.T) {
+	for _, raw := range []string{
+		"unknown-root: true",
+		"codex-api-key: []",
+		"codex: {}",
+		"home: {enabled: true}",
+		"enable-gemini-cli-endpoint: true",
+		"forgotten-setting:\n  items: [first, second]\n",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			if err := ValidateV8Config([]byte(raw)); err != nil {
+				t.Fatalf("unknown root section must pass validation: %v", err)
 			}
 		})
 	}

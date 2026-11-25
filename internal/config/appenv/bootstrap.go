@@ -79,6 +79,19 @@ func Bootstrap(s *Settings, legacyDir string, quarantineLegacy ...bool) (*Store,
 		}
 	}
 
+	// A key added after data was stored plaintext does not encrypt the
+	// existing rows on its own: Encrypt only runs on write. Re-encrypt the
+	// stored document and provider credentials once, so the
+	// credentials_encryption flag seeded below reflects reality instead of
+	// overstating coverage. Without a key this is a no-op; a failure aborts
+	// startup loudly instead of silently leaving plaintext behind.
+	if reencrypted, errReencrypt := store.ReencryptStoredCredentials(ctx); errReencrypt != nil {
+		_ = store.Close()
+		return nil, nil, fmt.Errorf("re-encrypt stored credentials: %w", errReencrypt)
+	} else if reencrypted > 0 {
+		log.Infof("re-encrypted %d stored credential value(s) with ENCRYPTION_KEY", reencrypted)
+	}
+
 	seeded := map[string]string{
 		"port":                   fmt.Sprintf("%d", s.Port),
 		"host":                   s.Host,
