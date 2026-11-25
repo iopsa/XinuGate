@@ -567,6 +567,11 @@ func (s *Service) registerResolvedModelsForAuthFenced(a *coreauth.Auth, fence mo
 		log.WithFields(log.Fields{"auth_id": a.ID, "provider": providerKey, "models": len(normalizedModels)}).Warnf("model registration for auth %s was superseded during computation; discarded the stale publication instead of overwriting the latest auth state", a.ID)
 		return false
 	}
+	// OpenAI-compatibility credentials may advertise only model names; discover
+	// context/token limits from the upstream catalog without blocking publication.
+	if s.isOpenAICompatProviderKey(providerKey) {
+		s.asyncProbeOpenAICompatUpstreamModels(context.Background(), a, providerKey)
+	}
 	return true
 }
 

@@ -1254,6 +1254,54 @@ func (r *ModelRegistry) ApplyClientModelCapabilities(clientID string, expectedEp
 	return true
 }
 
+// ApplyClientModelMetadata applies metadata mutations to a client's own model
+// copies and to the merged registration views that model-list responses read.
+// It returns true when the client is registered and its epoch matches expectedEpoch.
+//
+// ApplyClientModelCapabilities only mutates the client's private copies (plus the
+// derived web-search flag), so mutations made there are invisible to GetModelInfo.
+// Callers that change user-visible metadata such as context length must use this
+// method instead.
+func (r *ModelRegistry) ApplyClientModelMetadata(clientID string, expectedEpoch uint64, mutate func(modelID string, info *ModelInfo)) bool {
+	if r == nil || mutate == nil {
+		return false
+	}
+	clientID = strings.TrimSpace(clientID)
+	if clientID == "" {
+		return false
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+
+	if r.clientEpochs == nil || r.clientEpochs[clientID] != expectedEpoch {
+		return false
+	}
+	clientInfos, exists := r.clientModelInfos[clientID]
+	if !exists || len(clientInfos) == 0 {
+		return false
+	}
+
+	provider := r.clientProviders[clientID]
+	for id, info := range clientInfos {
+		if info == nil {
+			continue
+		}
+		mutate(id, info)
+		reg, okReg := r.models[id]
+		if !okReg || reg == nil {
+			continue
+		}
+		if reg.Info != nil {
+			mutate(id, reg.Info)
+		}
+		if provider != "" && reg.InfoByProvider != nil && reg.InfoByProvider[provider] != nil {
+			mutate(id, reg.InfoByProvider[provider])
+		}
+	}
+	r.invalidateAvailableModelsCacheLocked()
+	return true
+}
+
 // hasClientSupportingWebSearchLocked excludes the given ID even when it is empty,
 // matching the original scan without walking the client set.
 func (r *ModelRegistry) hasClientSupportingWebSearchLocked(modelID, provider, excludeClientID string) bool {
