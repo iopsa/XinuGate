@@ -4,7 +4,12 @@ import { dailyUsageApi, usageStreamApi } from '@/services/api';
 import type { UsageStreamEvent } from '@/services/api/usage';
 import { useAuthStore } from '@/stores';
 import { parseUsageStreamEvent } from '@/features/usage/usageView';
-import { applyDailyDelta, reapplyDailyDeltas, wibDateString } from '../dailyTraffic';
+import {
+  appendRecentRequest,
+  applyDailyDelta,
+  reapplyDailyDeltas,
+  wibDateString,
+} from '../dailyTraffic';
 import type { DailyUsageResponse } from '../types';
 
 // Daily totals grow as requests arrive, so re-fetch every 10 seconds. The
@@ -31,6 +36,9 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
   const [daily, setDaily] = useState<DailyUsageResponse | null>(null);
   const [dailyError, setDailyError] = useState(false);
   const [streamStatus, setStreamStatus] = useState<DailyStreamStatus>('polling');
+  // Rolling recent requests for the Live Requests panel (display-only,
+  // newest first, capped). Fed from the same SSE events as the aggregates.
+  const [recentRequests, setRecentRequests] = useState<UsageStreamEvent[]>([]);
 
   // Stream deltas applied since the last poll, in arrival order. The poll
   // replaces the daily data entirely; deltas newer than the poll watermark
@@ -50,6 +58,18 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
   useEffect(() => {
     dailyRef.current = daily;
   }, [daily]);
+
+  // Midnight reset for the rolling list: when the displayed WIB day moves on
+  // (e.g. the poll picked up the new day while the stream was down), drop
+  // rows from the old day. New-day events reset the list themselves via
+  // appendRecentRequest.
+  const dailyDate = daily?.date ?? null;
+  useEffect(() => {
+    if (!dailyDate) return;
+    setRecentRequests((prev) =>
+      prev.length > 0 && wibDateString(prev[0].timestamp) !== dailyDate ? [] : prev,
+    );
+  }, [dailyDate]);
 
   const setStatus = useCallback((status: DailyStreamStatus) => {
     streamStatusRef.current = status;
@@ -147,6 +167,11 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
             const event = parseUsageStreamEvent(raw);
             if (!event) continue;
             lastSeqRef.current = Math.max(lastSeqRef.current, event.seq);
+            // Rolling list first, before the daily-baseline check below:
+            // events that arrive before the first poll are dropped by the
+            // aggregate path (`if (!current) continue`), but the panel must
+            // not start empty.
+            setRecentRequests((prev) => appendRecentRequest(prev, event));
             const current = dailyRef.current;
             if (!current) continue; // no daily baseline yet; the next poll picks the event up
             if (wibDateString(event.timestamp) !== current.date) {
@@ -175,6 +200,9 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
       // re-syncs the totals, so at most a few seconds of live increments
       // are re-shown from the snapshot instead of from the buffer.
       deltaBufferRef.current = [];
+      // The rolling list restarts with the stream: seq numbers restart with
+      // the new process, so stale rows would dedupe fresh events away.
+      setRecentRequests([]);
       hadDisconnectRef.current = true;
       setStatus('polling');
       if (!document.hidden) {
@@ -212,5 +240,5 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
     enabled ? DAILY_USAGE_POLL_MS : null,
   );
 
-  return { daily, dailyError, refreshDailyUsage, streamStatus };
+  return { daily, dailyError, recentRequests, refreshDailyUsage, streamStatus };
 }

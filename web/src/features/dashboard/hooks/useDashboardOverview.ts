@@ -129,7 +129,9 @@ export function useDashboardOverview() {
   // Daily traffic comes from the persistent usage history (today, WIB). When
   // it is unavailable (store disabled or fetch failed) the dashboard falls
   // back to the rolling in-memory window below instead of going blank.
-  const { daily, refreshDailyUsage, streamStatus } = useDailyUsage({ enabled: connected });
+  const { daily, recentRequests, refreshDailyUsage, streamStatus } = useDailyUsage({
+    enabled: connected,
+  });
 
   const [authFiles, setAuthFiles] = useState<AuthFileItem[] | null>(null);
 
@@ -309,6 +311,7 @@ export function useDashboardOverview() {
     providerKeyCounts,
     traffic,
     providers,
+    recentRequests,
     credentials,
     refresh,
     streamStatus,

@@ -158,6 +158,32 @@ export function wibHourOfDay(timestamp: number): number {
   return Math.floor((((timestamp + WIB_OFFSET_SECONDS) % 86400) + 86400) % 86400 / 3600);
 }
 
+// WIB clock for one Unix timestamp (UTC seconds): "HH:MM:SS". Same fixed
+// +7 offset as wibDateString — WIB has no daylight saving.
+export function wibTimeString(timestamp: number): string {
+  return new Date((timestamp + WIB_OFFSET_SECONDS) * 1000).toISOString().slice(11, 19);
+}
+
+// Rolling recent-requests list for the Live Requests panel (display-only,
+// newest first). It is fed from the same parsed SSE events as the aggregate
+// merge, but it must also capture events that arrive before the first daily
+// poll, which the aggregate path drops because there is no baseline yet.
+export const MAX_RECENT_REQUESTS = 30;
+
+export function appendRecentRequest(
+  current: UsageStreamEvent[],
+  event: UsageStreamEvent,
+): UsageStreamEvent[] {
+  const eventDate = wibDateString(event.timestamp);
+  const listDate = current.length > 0 ? wibDateString(current[0].timestamp) : eventDate;
+  // A stale event from an earlier WIB day never replaces today's list.
+  if (eventDate < listDate) return current;
+  // A new WIB day starts the list over with this event.
+  const base = eventDate === listDate ? current : [];
+  if (base.some((entry) => entry.seq === event.seq)) return current;
+  return [event, ...base].slice(0, MAX_RECENT_REQUESTS);
+}
+
 function emptyDailyBuckets(): DailyUsageBucket[] {
   return Array.from({ length: DAILY_BUCKET_COUNT }, (_, hour) => ({
     hour,

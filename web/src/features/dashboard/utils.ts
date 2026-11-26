@@ -94,3 +94,16 @@ export function axisMax(peak: number, intervals: number): number {
   const step = Math.max(1, Math.ceil(niceCeil(peak / intervals)));
   return step * intervals;
 }
+
+// Short model id for the Live Requests table: strip the provider path
+// (after the last "/") and a trailing ":variant" suffix, e.g.
+// "nous/tencent/hy4-flash:free" -> "hy4-flash". The full id stays in the
+// row's tooltip.
+export function shortModelId(model: string): string {
+  let short = model.trim();
+  const slash = short.lastIndexOf('/');
+  if (slash >= 0) short = short.slice(slash + 1);
+  const colon = short.indexOf(':');
+  if (colon >= 0) short = short.slice(0, colon);
+  return short.trim();
+}

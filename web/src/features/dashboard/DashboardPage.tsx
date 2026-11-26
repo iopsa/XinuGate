@@ -17,7 +17,8 @@ import { Meter } from './components/Meter';
 import { Sparkline } from './components/Sparkline';
 import { ThroughputChart } from './components/ThroughputChart';
 import { useCountUp, useRevealGroup, useRevealOnScroll } from '@/hooks/motion';
-import { providerLabel, splitWindowMinutes, toneForSuccessRate } from './utils';
+import { wibTimeString } from './dailyTraffic';
+import { providerLabel, shortModelId, splitWindowMinutes, toneForSuccessRate } from './utils';
 import styles from './dashboard.module.scss';
 
 const DASH = '—';
@@ -37,6 +38,7 @@ export function DashboardPage() {
     counts,
     traffic,
     providers,
+    recentRequests,
     credentials,
     streamStatus,
   } = useDashboardOverview();
@@ -377,77 +379,62 @@ export function DashboardPage() {
         </section>
       </div>
 
-      {/* ---------- Credential health + runtime ---------- */}
+      {/* ---------- Live requests + runtime ---------- */}
       <section className={styles.detailGrid} ref={detailRef}>
         <div className={styles.panel} data-reveal>
           <header className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>{t('dashboard.health_title')}</h2>
+            <h2 className={styles.panelTitle}>{t('dashboard.live_requests_title')}</h2>
+            <p className={styles.sectionDescription}>
+              {t('dashboard.live_requests_description')}
+            </p>
           </header>
-          {!credentials || credentials.total === 0 ? (
-            <p className={styles.emptyNote}>{t('dashboard.health_empty')}</p>
+          {recentRequests.length === 0 ? (
+            <p className={styles.emptyNote}>{t('dashboard.live_requests_empty')}</p>
           ) : (
-            <>
-              <div className={styles.healthBar}>
-                {credentials.active > 0 && (
-                  <span
-                    className={`${styles.healthSegment} ${styles.healthActive}`}
-                    style={{ flexGrow: credentials.active }}
-                  />
-                )}
-                {credentials.unavailable > 0 && (
-                  <span
-                    className={`${styles.healthSegment} ${styles.healthUnavailable}`}
-                    style={{ flexGrow: credentials.unavailable }}
-                  />
-                )}
-                {credentials.disabled > 0 && (
-                  <span
-                    className={`${styles.healthSegment} ${styles.healthDisabled}`}
-                    style={{ flexGrow: credentials.disabled }}
-                  />
-                )}
-              </div>
-              <ul className={styles.healthLegend}>
-                <li>
-                  <i className={`${styles.healthKey} ${styles.healthActive}`} aria-hidden="true" />
-                  {t('dashboard.health_active')}
-                  <b>{credentials.active.toLocaleString()}</b>
-                </li>
-                <li>
-                  <i
-                    className={`${styles.healthKey} ${styles.healthUnavailable}`}
-                    aria-hidden="true"
-                  />
-                  {t('dashboard.health_unavailable')}
-                  <b>{credentials.unavailable.toLocaleString()}</b>
-                </li>
-                <li>
-                  <i
-                    className={`${styles.healthKey} ${styles.healthDisabled}`}
-                    aria-hidden="true"
-                  />
-                  {t('dashboard.health_disabled')}
-                  <b>{credentials.disabled.toLocaleString()}</b>
-                </li>
-              </ul>
-              <div className={styles.typeBreakdown}>
-                <span className={styles.typeBreakdownLabel}>{t('dashboard.health_by_type')}</span>
-                <ul className={styles.typeList}>
-                  {credentials.byType.map((entry) => (
-                    <li key={entry.type} className={styles.typeChip}>
-                      {providerLabel(entry.type, unknownProviderLabel)}
-                      <b>{entry.count.toLocaleString()}</b>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <Link to="/auth-files" className={styles.panelLink}>
-                {t('dashboard.health_link')}{' '}
-                <span className={styles.linkArrow} aria-hidden="true">
-                  →
-                </span>
-              </Link>
-            </>
+            <table className={styles.liveRequestsTable}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('dashboard.live_requests_col_provider')}</th>
+                  <th scope="col">{t('dashboard.live_requests_col_model')}</th>
+                  <th scope="col" className={styles.liveRequestsTokens}>
+                    {t('dashboard.live_requests_col_tokens')}
+                  </th>
+                  <th scope="col" className={styles.liveRequestsTime}>
+                    {t('dashboard.live_requests_col_time')}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {recentRequests.map((event) => (
+                  <tr key={event.seq}>
+                    <td className={styles.liveRequestsProvider}>
+                      <i
+                        className={`${styles.liveRequestsDot} ${
+                          event.failed === 0 ? styles.splitSuccess : styles.splitFailure
+                        }`}
+                        aria-hidden="true"
+                        title={t(
+                          event.failed === 0
+                            ? 'dashboard.live_requests_status_success'
+                            : 'dashboard.live_requests_status_failed',
+                        )}
+                      />
+                      {providerLabel(event.provider, unknownProviderLabel)}
+                    </td>
+                    <td className={styles.liveRequestsModel} title={event.model}>
+                      {shortModelId(event.model)}
+                    </td>
+                    <td className={styles.liveRequestsTokens}>
+                      {event.inputTokens.toLocaleString()} /{' '}
+                      {event.outputTokens.toLocaleString()}
+                    </td>
+                    <td className={styles.liveRequestsTime}>
+                      {wibTimeString(event.timestamp)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </div>
 
