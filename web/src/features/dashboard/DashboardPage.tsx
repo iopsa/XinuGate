@@ -388,9 +388,7 @@ export function DashboardPage() {
               {t('dashboard.live_requests_description')}
             </p>
           </header>
-          {recentRequests.length === 0 ? (
-            <p className={styles.emptyNote}>{t('dashboard.live_requests_empty')}</p>
-          ) : (
+          <div className={styles.liveRequestsScroll}>
             <table className={styles.liveRequestsTable}>
               <thead>
                 <tr>
@@ -405,7 +403,14 @@ export function DashboardPage() {
                 </tr>
               </thead>
               <tbody>
-                {recentRequests.map((event) => (
+                {recentRequests.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className={styles.liveRequestsEmpty}>
+                      {t('dashboard.live_requests_empty')}
+                    </td>
+                  </tr>
+                ) : (
+                recentRequests.map((event) => (
                   <tr key={event.seq}>
                     <td className={styles.liveRequestsProvider}>
                       <i
@@ -424,18 +429,22 @@ export function DashboardPage() {
                     <td className={styles.liveRequestsModel} title={event.model}>
                       {shortModelId(event.model)}
                     </td>
-                    <td className={styles.liveRequestsTokens}>
-                      {event.inputTokens.toLocaleString()} /{' '}
-                      {event.outputTokens.toLocaleString()}
+                    <td
+                      className={styles.liveRequestsTokens}
+                      title={`${event.inputTokens.toLocaleString()} / ${event.outputTokens.toLocaleString()}`}
+                    >
+                      {formatHeadline(event.inputTokens)} /{' '}
+                      {formatHeadline(event.outputTokens)}
                     </td>
                     <td className={styles.liveRequestsTime}>
                       {wibTimeString(event.timestamp)}
                     </td>
                   </tr>
-                ))}
+                ))
+                )}
               </tbody>
             </table>
-          )}
+          </div>
         </div>
 
         <div className={styles.panel} data-reveal>

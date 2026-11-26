@@ -15,6 +15,7 @@ package usagehistory
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 // MaxUsageStreamSubscribers caps concurrent SSE subscribers to the usage
@@ -27,6 +28,25 @@ const MaxUsageStreamSubscribers = 32
 // few seconds worst case) this is minutes of slack; a client that cannot keep
 // up reconnects and re-syncs from the snapshot event instead.
 const usageStreamSubscriberBuffer = 64
+
+// maxUsageStreamRecentEvents caps the replay buffer of today's events kept
+// for clients that (re)connect later (Live Requests backfill). One event is
+// ~200-300 bytes, so 100 events cost ~20-30 KB. It mirrors the panel's
+// MAX_RECENT_REQUESTS (30) with headroom; see MAX_BUFFERED_DELTAS in the
+// dashboard for the same 100-event precedent.
+const maxUsageStreamRecentEvents = 100
+
+// streamWIBLocation is a fixed UTC+7 zone for the WIB calendar day used by
+// the recent-events buffer. Keep in sync with wibLocation in
+// internal/gateway/handlers/management/daily_usage.go — WIB has no daylight
+// saving, so a fixed offset is exact and needs no tzdata at runtime.
+var streamWIBLocation = time.FixedZone("WIB", 7*3600)
+
+// wibCalendarDay returns the WIB calendar day (YYYY-MM-DD) containing the
+// given Unix timestamp.
+func wibCalendarDay(unix int64) string {
+	return time.Unix(unix, 0).In(streamWIBLocation).Format("2006-01-02")
+}
 
 // UsageStreamEvent is one completed request, pushed to stream subscribers as
 // soon as it is folded into the hourly rollup. It carries no credential, no
@@ -148,6 +168,31 @@ func (s *Store) LastUsageEventSeq() int64 {
 	return s.streamSeq
 }
 
+// RecentUsageEvents returns a copy of the buffered events for the current
+// WIB day, oldest first, for replay to a client that just connected. The
+// copy is safe to send without holding streamMu. Events from an earlier WIB
+// day are never returned, even if the buffer has not been reset yet by a
+// new-day event (e.g. no request has arrived since midnight). Returns nil
+// when the buffer is empty.
+func (s *Store) RecentUsageEvents() []UsageStreamEvent {
+	if s == nil {
+		return nil
+	}
+	s.streamMu.Lock()
+	defer s.streamMu.Unlock()
+	if len(s.streamRecent) == 0 {
+		return nil
+	}
+	today := wibCalendarDay(s.now().Unix())
+	out := make([]UsageStreamEvent, 0, len(s.streamRecent))
+	for _, ev := range s.streamRecent {
+		if wibCalendarDay(ev.Timestamp) == today {
+			out = append(out, ev)
+		}
+	}
+	return out
+}
+
 // publishUsageEvent fans one event out to all subscribers without blocking.
 // A subscriber whose buffer is full is dropped (its channel is closed and it
 // is removed) so a slow reader can never stall request handling. Called from
@@ -160,6 +205,19 @@ func (s *Store) publishUsageEvent(event UsageStreamEvent) {
 	// of what a poll snapshot contains.
 	s.streamSeq++
 	event.Seq = s.streamSeq
+	// Buffer today's event for replay to clients that (re)connect later,
+	// whether or not anyone is subscribed right now: a request that
+	// finished while no dashboard was open must still be visible after a
+	// refresh. A new WIB day starts the buffer over; events from an
+	// earlier day never survive into the new day.
+	if len(s.streamRecent) > 0 && wibCalendarDay(s.streamRecent[len(s.streamRecent)-1].Timestamp) != wibCalendarDay(event.Timestamp) {
+		s.streamRecent = s.streamRecent[:0]
+	}
+	s.streamRecent = append(s.streamRecent, event)
+	if len(s.streamRecent) > maxUsageStreamRecentEvents {
+		copy(s.streamRecent, s.streamRecent[len(s.streamRecent)-maxUsageStreamRecentEvents:])
+		s.streamRecent = s.streamRecent[:maxUsageStreamRecentEvents]
+	}
 	if len(s.streamSubs) == 0 {
 		s.streamMu.Unlock()
 		return

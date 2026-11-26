@@ -95,8 +95,11 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
   // Live stream (SSE, same fetch + reader pattern as the Usage page and the
   // Console Log page). On connect the server sends a usage-history snapshot
   // — ignored here, its totals are for a rolling window, not the WIB day —
-  // then one event per completed request. The stream pauses while the tab is
-  // hidden (same guard as the 10s poll) and reconnects 3s after a drop.
+  // then today's buffered events as "replay" frames (list only, never the
+  // aggregates), then one event per completed request. The stream stays
+  // connected while the tab is hidden: a request that finishes in the
+  // background must still land in the Live Requests panel, so nothing here
+  // aborts on visibilitychange and the 3s reconnect timer runs either way.
   useEffect(() => {
     if (!connected) {
       setStatus('polling');
@@ -107,9 +110,9 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
     const connect = async () => {
-      // Never run two stream loops at once: the visibility handler can fire
+      // Never run two stream loops at once: a reconnect timer can fire
       // while an aborted loop is still unwinding.
-      if (cancelled || document.hidden || streamStatusRef.current === 'live') return;
+      if (cancelled || streamStatusRef.current === 'live') return;
       const epoch = ++streamEpochRef.current;
       try {
         controller = new AbortController();
@@ -164,6 +167,26 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
               }
               continue;
             }
+            if (
+              typeof raw === 'object' &&
+              raw !== null &&
+              (raw as Record<string, unknown>).type === 'replay'
+            ) {
+              // Replay of today's buffered events, sent after the snapshot
+              // on (re)connect: list only. The snapshot already contains
+              // these requests, so they must never touch the aggregates
+              // (lastSeqRef, delta buffer, daily totals) or they would be
+              // counted twice. appendRecentRequest dedupes by seq, so a
+              // replayed row that also arrives as a live delta is harmless.
+              const replayed = parseUsageStreamEvent({
+                ...(raw as Record<string, unknown>),
+                type: 'event',
+              });
+              if (replayed) {
+                setRecentRequests((prev) => appendRecentRequest(prev, replayed));
+              }
+              continue;
+            }
             const event = parseUsageStreamEvent(raw);
             if (!event) continue;
             lastSeqRef.current = Math.max(lastSeqRef.current, event.seq);
@@ -205,26 +228,18 @@ export function useDailyUsage({ enabled }: { enabled?: boolean }) {
       setRecentRequests([]);
       hadDisconnectRef.current = true;
       setStatus('polling');
-      if (!document.hidden) {
-        reconnectTimer = setTimeout(() => void connect(), STREAM_RECONNECT_MS);
-      }
+      reconnectTimer = setTimeout(() => void connect(), STREAM_RECONNECT_MS);
     };
 
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        controller?.abort();
-      } else if (!cancelled) {
-        void connect();
-      }
-    };
-    document.addEventListener('visibilitychange', onVisibilityChange);
+    // No visibilitychange handling on purpose: aborting the stream when the
+    // tab hides drops every request that finishes in the background (the
+    // panel has no backfill), so the stream simply stays up.
     void connect();
 
     return () => {
       cancelled = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       controller?.abort();
-      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [apiBase, connected, managementKey, refreshDailyUsage, setStatus]);
 

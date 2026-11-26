@@ -86,6 +86,13 @@ type Store struct {
 	streamSubs map[int]chan UsageStreamEvent
 	streamNext int
 	streamSeq  int64
+	// streamRecent is a bounded buffer of today's events, oldest first,
+	// for replay to clients that (re)connect later (Live Requests
+	// backfill). It is appended whether or not any subscriber is
+	// connected; a client that was not connected when a request happened
+	// still sees the row after a refresh, until the WIB day rolls over.
+	// Per-process only: a restart empties it.
+	streamRecent []UsageStreamEvent
 }
 
 var (

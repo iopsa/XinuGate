@@ -131,6 +131,22 @@ type Server struct {
 //
 // Returns:
 //   - *Server: A new server instance
+//
+// Server timeouts. ReadTimeout bounds reading a full client request
+// (headers + body; chat payloads are small). WriteTimeout bounds writing a
+// full response — net/http sets this deadline once when the request header is
+// read and does NOT reset it per chunk, so a streaming response must finish
+// within this budget. 20 minutes gives headroom over the 15-minute upstream
+// client timeout, so a hung upstream is cut off by the client timeout first
+// and the handler can still return a clean error. IdleTimeout closes idle
+// keep-alive connections; streaming connections are not idle while data or
+// keepalive pings flow.
+const (
+	gatewayServerReadTimeout  = 30 * time.Second
+	gatewayServerWriteTimeout = 20 * time.Minute
+	gatewayServerIdleTimeout  = 120 * time.Second
+)
+
 func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdkaccess.Manager, configFilePath string, opts ...ServerOption) *Server {
 	if cfg != nil {
 		cfg = cfg.CloneForRuntime()
@@ -298,6 +314,9 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 		Addr:              fmt.Sprintf("%s:%d", cfg.Host, cfg.Port),
 		Handler:           wrapUnconsumedRequestBodyHandler(engine),
 		ReadHeaderTimeout: muxSniffDeadline,
+		ReadTimeout:       gatewayServerReadTimeout,
+		WriteTimeout:      gatewayServerWriteTimeout,
+		IdleTimeout:       gatewayServerIdleTimeout,
 	}
 
 	return s

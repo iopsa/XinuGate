@@ -802,6 +802,16 @@
   }
 }
 
+.liveRequestsScroll {
+  // ~10 rows visible (row ≈ 35px + header ≈ 31px); older rows scroll
+  // instead of stretching the panel.
+  max-height: 384px;
+  overflow-y: auto;
+  // Horizontal scroll is the mobile escape hatch (see the media query
+  // below): without it the table can never be wider than the panel.
+  overflow-x: auto;
+}
+
 .liveRequestsTable {
   width: 100%;
   table-layout: fixed;
@@ -809,6 +819,12 @@
   font-size: 13px;
 
   th {
+    // Sticky so the column header stays visible while the list scrolls.
+    // Solid panel surface: rows sliding underneath must stay hidden.
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-primary);
     padding: 0 $spacing-sm $spacing-sm 0;
     border-bottom: 1px solid var(--border-color);
     text-align: left;
@@ -851,6 +867,13 @@
   }
 }
 
+.liveRequestsTable td.liveRequestsEmpty {
+  padding: $spacing-lg 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-tertiary);
+}
+
 .liveRequestsProvider {
   font-weight: 600;
   color: var(--text-primary);
@@ -888,4 +911,17 @@
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  // On narrow phones the fixed 24%/17% In/Out and Time columns are too
+  // narrow for wide token counts: "13,722 / 64" overflows its cell and
+  // paints over the Time cell (both cells are nowrap with no overflow
+  // guard). Give the table a floor width so the panel scrolls
+  // horizontally instead of overlapping glyphs. 480px leaves the
+  // widest realistic token pair (~103px at 24%) room; the query only
+  // binds below ~512px viewports, so tablet/desktop are untouched.
+  .liveRequestsTable {
+    min-width: 480px;
+  }
 }

@@ -19,6 +19,28 @@ import (
 	xinugateexecutor "xinugate/sdk/xinugate/executor"
 )
 
+// defaultUpstreamClientTimeout bounds a single upstream HTTP request, including
+// streaming responses. It exists because a hung upstream used to hold a handler
+// goroutine forever: every upstream client constructor historically treated a
+// zero timeout as "no timeout".
+//
+// 15 minutes is far above any legitimate generation observed on this gateway
+// (a ~13k-token reasoning reply takes ~20s; even a very long generation at
+// ~20 tokens/s stays well under 5 minutes), while still bounding a hang to
+// minutes instead of forever. Callers that need a different bound keep
+// passing an explicit timeout.
+const defaultUpstreamClientTimeout = 15 * time.Minute
+
+// upstreamClientTimeout resolves the effective timeout for an upstream HTTP
+// client: an explicit timeout wins, a zero timeout falls back to the default
+// instead of disabling the timeout entirely.
+func upstreamClientTimeout(timeout time.Duration) time.Duration {
+	if timeout <= 0 {
+		return defaultUpstreamClientTimeout
+	}
+	return timeout
+}
+
 // NewProxyAwareHTTPClient creates an HTTP client with proper proxy configuration priority:
 // 1. Use the execution-scoped request proxy if configured (highest priority)
 // 2. Use auth.ProxyURL if configured
@@ -29,16 +51,13 @@ import (
 //   - ctx: The context containing optional RoundTripper
 //   - cfg: The application configuration
 //   - auth: The authentication information
-//   - timeout: The client timeout (0 means no timeout)
+//   - timeout: The client timeout (0 means the default upstream timeout)
 //
 // Returns:
 //   - *http.Client: An HTTP client with configured proxy or transport
 func NewProxyAwareHTTPClient(ctx context.Context, cfg *config.Config, auth *xinugateauth.Auth, timeout time.Duration) (clientOut *http.Client) {
 	defer func() { clientOut = httptransport.Decorate(ctx, clientOut) }()
-	httpClient := &http.Client{}
-	if timeout > 0 {
-		httpClient.Timeout = timeout
-	}
+	httpClient := &http.Client{Timeout: upstreamClientTimeout(timeout)}
 
 	// Priority: request override, then auth.ProxyURL, then cfg.ProxyURL.
 	proxyURL := effectiveProxyURL(ctx, cfg, auth)
@@ -529,13 +548,13 @@ func NewDevinHTTPClient(ctx context.Context, cfg *config.Config, auth *xinugatea
 				if err == nil && cloned != nil {
 					return &http.Client{
 						Transport: cloned,
-						Timeout:   timeout,
+						Timeout:   upstreamClientTimeout(timeout),
 					}
 				}
 			}
 			return &http.Client{
 				Transport: devinNoGzipRoundTripper{base: rt},
-				Timeout:   timeout,
+				Timeout:   upstreamClientTimeout(timeout),
 			}
 		}
 	}
@@ -563,7 +582,7 @@ func NewDevinHTTPClient(ctx context.Context, cfg *config.Config, auth *xinugatea
 
 	return &http.Client{
 		Transport: tr,
-		Timeout:   timeout,
+		Timeout:   upstreamClientTimeout(timeout),
 	}
 }
 

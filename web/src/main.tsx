@@ -4,6 +4,7 @@ import '@/styles/global.scss';
 import '@/i18n';
 import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
 import App from './App.tsx';
+import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 
 document.title = 'XinuGate';
 document.documentElement.setAttribute('translate', 'no');
@@ -23,6 +24,8 @@ if (faviconEl) {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>
 );

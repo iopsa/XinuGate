@@ -30,11 +30,15 @@ type usageStreamSnapshotEvent struct {
 // StreamUsageHistory streams live usage events via Server-Sent Events (SSE).
 //
 // Frame 1 is a "snapshot" event (current totals/by-model/timeline for
-// ?period=, default all). Every completed request after that arrives as one
-// "event" frame with its token counts and estimated cost, pushed the moment
-// the request is folded into the rollup — not after the 30s SQLite flush —
-// so the Usage page updates live. A ": heartbeat" comment is sent every
-// 15s so idle connections survive proxies.
+// ?period=, default all). Between the snapshot and the live deltas, the
+// server replays today's buffered events as "replay" frames (row list only,
+// never merged into totals) so a reconnecting dashboard sees the rows it
+// missed instead of an empty Live Requests panel. Every completed request
+// after that arrives as one "event" frame with its token counts and
+// estimated cost, pushed the moment the request is folded into the rollup
+// — not after the 30s SQLite flush — so the Usage page updates live. A
+// ": heartbeat" comment is sent every 15s so idle connections survive
+// proxies.
 //
 // The endpoint requires the same management auth as every other
 // /v0/management route (see Handler.Middleware): the client API key is
@@ -86,6 +90,21 @@ func (h *Handler) StreamUsageHistory(c *gin.Context) {
 	snapshot := buildUsageHistoryResponse(store, period)
 	if !send(usageStreamSnapshotEvent{Type: "snapshot", Seq: snapshot.Seq, usageHistoryResponse: snapshot}) {
 		return
+	}
+
+	// 1b. Replay today's recent events so a (re)connecting client sees the
+	// rows the Live Requests panel shows, not just the aggregates. Replay
+	// frames carry type "replay" so clients apply them to the row list
+	// only — never to the aggregates. Sending them as "event" would
+	// double-count: the snapshot above already contains them, and the
+	// Usage page merges every "event" into its totals. The copy is taken
+	// after the snapshot, so an event published in between may arrive
+	// twice (once here, once as a live delta); clients dedupe by seq.
+	for _, ev := range store.RecentUsageEvents() {
+		ev.Type = "replay"
+		if !send(ev) {
+			return
+		}
 	}
 
 	// 2. Live deltas + heartbeat until the client disconnects.

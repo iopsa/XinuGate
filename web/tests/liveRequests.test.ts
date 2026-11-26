@@ -5,6 +5,7 @@ import {
   wibTimeString,
 } from '../src/features/dashboard/dailyTraffic';
 import { shortModelId } from '../src/features/dashboard/utils';
+import { formatCompactNumber } from '../src/utils/format';
 import type { UsageStreamEvent } from '../src/services/api/usage';
 
 // 2026-11-25 00:00 WIB (17:00 UTC 2026-11-24).
@@ -30,16 +31,36 @@ function eventFixture(overrides: Partial<UsageStreamEvent> = {}): UsageStreamEve
 }
 
 describe('wibTimeString', () => {
-  test('midnight WIB is 00:00:00, not midnight UTC', () => {
-    expect(wibTimeString(DAY_START)).toBe('00:00:00');
-    expect(wibTimeString(DAY_START - 1)).toBe('23:59:59');
-    expect(wibTimeString(DAY_START + 86399)).toBe('23:59:59');
-    expect(wibTimeString(DAY_START + 86400)).toBe('00:00:00');
+  test('midnight WIB is 00.00, not midnight UTC', () => {
+    expect(wibTimeString(DAY_START)).toBe('00.00');
+    expect(wibTimeString(DAY_START - 1)).toBe('23.59');
+    expect(wibTimeString(DAY_START + 86399)).toBe('23.59');
+    expect(wibTimeString(DAY_START + 86400)).toBe('00.00');
   });
 
-  test('formats hours, minutes and seconds', () => {
-    expect(wibTimeString(DAY_START + 3600 + 60 + 5)).toBe('01:01:05');
-    expect(wibTimeString(DAY_START + 12 * 3600 + 34 * 60 + 56)).toBe('12:34:56');
+  test('formats hours and minutes without seconds', () => {
+    expect(wibTimeString(DAY_START + 3600 + 60 + 5)).toBe('01.01');
+    expect(wibTimeString(DAY_START + 12 * 3600 + 34 * 60 + 56)).toBe('12.34');
+  });
+});
+
+describe('formatCompactNumber (token column)', () => {
+  test('renders large token counts compactly so the column stays narrow', () => {
+    // The token column is 24% of a half-width panel: "1.250.000 / 980.000"
+    // overflows it, so the cell shows the compact form and keeps the exact
+    // numbers in the title attribute for hover. (1.250.000 itself is
+    // avoided here: its 1.25 tie rounds differently across JS engines —
+    // "1.2M" in Chrome, "1.3M" in Bun — so the test uses unambiguous values.)
+    expect(formatCompactNumber(137183)).toBe('137K');
+    expect(formatCompactNumber(250000)).toBe('250K');
+    expect(formatCompactNumber(1240000)).toBe('1.2M');
+    expect(formatCompactNumber(1300000)).toBe('1.3M');
+  });
+
+  test('small counts stay exact', () => {
+    expect(formatCompactNumber(0)).toBe('0');
+    expect(formatCompactNumber(31)).toBe('31');
+    expect(formatCompactNumber(999)).toBe('999');
   });
 });
 

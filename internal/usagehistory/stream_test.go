@@ -268,3 +268,116 @@ func TestUsageStreamUnsubscribe(t *testing.T) {
 	// Publishing after every subscriber left is a no-op and never blocks.
 	store.Add(Sample{Timestamp: time.Now(), Provider: "nous", Model: "m", UncachedInput: 1, TotalTokens: 1})
 }
+
+func TestRecentUsageEventsEmptyWhenNoEvents(t *testing.T) {
+	store := newStreamTestStore(t)
+	if got := store.RecentUsageEvents(); len(got) != 0 {
+		t.Errorf("RecentUsageEvents = %d events, want 0", len(got))
+	}
+}
+
+func TestRecentUsageEventsBuffersWithoutSubscribers(t *testing.T) {
+	store := newStreamTestStore(t)
+	// "Today" is fixed to 2026-11-26 WIB so the test does not depend on the
+	// real clock; Add uses the sample timestamp, so nowFunc only affects
+	// the today-filter inside RecentUsageEvents.
+	store.nowFunc = func() time.Time {
+		return time.Date(2026, 11, 26, 12, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	}
+	base := time.Date(2026, 11, 26, 5, 0, 0, 0, time.UTC) // 12:00 WIB
+	for i := 1; i <= 3; i++ {
+		store.Add(Sample{
+			Timestamp:     base.Add(time.Duration(i) * time.Minute),
+			Provider:      "nous",
+			Model:         "m",
+			UncachedInput: int64(i),
+			TotalTokens:   int64(i),
+		})
+	}
+	got := store.RecentUsageEvents()
+	if len(got) != 3 {
+		t.Fatalf("RecentUsageEvents = %d events, want 3", len(got))
+	}
+	for i, ev := range got {
+		if ev.Seq != int64(i+1) {
+			t.Errorf("event %d seq = %d, want %d", i, ev.Seq, i+1)
+		}
+		if ev.Type != "event" {
+			t.Errorf("event %d type = %q, want event (re-typing to replay is the handler's job)", i, ev.Type)
+		}
+		if ev.InputTokens != int64(i+1) {
+			t.Errorf("event %d input tokens = %d, want %d", i, ev.InputTokens, i+1)
+		}
+	}
+}
+
+func TestRecentUsageEventsCapsAt100(t *testing.T) {
+	store := newStreamTestStore(t)
+	store.nowFunc = func() time.Time {
+		return time.Date(2026, 11, 26, 12, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	}
+	base := time.Date(2026, 11, 26, 5, 0, 0, 0, time.UTC) // 12:00 WIB
+	for i := 1; i <= maxUsageStreamRecentEvents+5; i++ {
+		store.Add(Sample{
+			Timestamp:     base.Add(time.Duration(i) * time.Second),
+			Provider:      "nous",
+			Model:         "m",
+			UncachedInput: int64(i),
+			TotalTokens:   int64(i),
+		})
+	}
+	got := store.RecentUsageEvents()
+	if len(got) != maxUsageStreamRecentEvents {
+		t.Fatalf("RecentUsageEvents = %d events, want %d", len(got), maxUsageStreamRecentEvents)
+	}
+	if got[0].Seq != 6 || got[len(got)-1].Seq != int64(maxUsageStreamRecentEvents+5) {
+		t.Errorf("buffer seqs = %d..%d, want 6..%d", got[0].Seq, got[len(got)-1].Seq, maxUsageStreamRecentEvents+5)
+	}
+}
+
+func TestRecentUsageEventsResetsOnWIBDayChange(t *testing.T) {
+	store := newStreamTestStore(t)
+	store.nowFunc = func() time.Time {
+		return time.Date(2026, 11, 26, 0, 30, 0, 0, time.FixedZone("WIB", 7*3600))
+	}
+	// 23:30 WIB Nov 25 (16:30 UTC), then 00:30 WIB Nov 26 (17:30 UTC Nov 25).
+	store.Add(Sample{Timestamp: time.Date(2026, 11, 25, 16, 30, 0, 0, time.UTC), Provider: "nous", Model: "m", UncachedInput: 1, TotalTokens: 1})
+	store.Add(Sample{Timestamp: time.Date(2026, 11, 25, 17, 30, 0, 0, time.UTC), Provider: "nous", Model: "m", UncachedInput: 2, TotalTokens: 2})
+	got := store.RecentUsageEvents()
+	if len(got) != 1 {
+		t.Fatalf("RecentUsageEvents = %d events, want 1 (only the new-day event)", len(got))
+	}
+	if got[0].Seq != 2 || got[0].InputTokens != 2 {
+		t.Errorf("buffered event = seq %d in %d, want seq 2 in 2", got[0].Seq, got[0].InputTokens)
+	}
+}
+
+func TestRecentUsageEventsFiltersOutEarlierDay(t *testing.T) {
+	store := newStreamTestStore(t)
+	// One event on Nov 25 WIB; "today" is already Nov 26 WIB and no new-day
+	// event has arrived yet to reset the buffer — the safety net in
+	// RecentUsageEvents must still hide yesterday's rows.
+	store.Add(Sample{Timestamp: time.Date(2026, 11, 25, 16, 30, 0, 0, time.UTC), Provider: "nous", Model: "m", UncachedInput: 1, TotalTokens: 1})
+	store.nowFunc = func() time.Time {
+		return time.Date(2026, 11, 26, 0, 30, 0, 0, time.FixedZone("WIB", 7*3600))
+	}
+	if got := store.RecentUsageEvents(); len(got) != 0 {
+		t.Errorf("RecentUsageEvents = %d events, want 0 (yesterday's events must not replay)", len(got))
+	}
+}
+
+func TestRecentUsageEventsReturnsCopy(t *testing.T) {
+	store := newStreamTestStore(t)
+	store.nowFunc = func() time.Time {
+		return time.Date(2026, 11, 26, 12, 0, 0, 0, time.FixedZone("WIB", 7*3600))
+	}
+	store.Add(Sample{Timestamp: time.Date(2026, 11, 26, 5, 0, 0, 0, time.UTC), Provider: "nous", Model: "m", UncachedInput: 7, TotalTokens: 7})
+	got := store.RecentUsageEvents()
+	if len(got) != 1 {
+		t.Fatalf("RecentUsageEvents = %d events, want 1", len(got))
+	}
+	got[0].InputTokens = 999
+	if again := store.RecentUsageEvents(); len(again) != 1 || again[0].InputTokens != 7 {
+		t.Errorf("mutating the returned slice changed the buffer: %v", again)
+	}
+}

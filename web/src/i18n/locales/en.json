@@ -2917,5 +2917,11 @@
     "remove_pattern": "Remove regex row {{row}}",
     "move_up": "Move regex row {{row}} up",
     "move_down": "Move regex row {{row}} down"
+  },
+  "error_boundary": {
+    "title": "Something went wrong",
+    "message": "This page ran into a problem. Your gateway is still running — only this panel crashed.",
+    "reload": "Reload page",
+    "dashboard": "Back to Dashboard"
   }
 }

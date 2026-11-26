@@ -883,13 +883,42 @@
     left: 0;
     z-index: $z-dropdown;
     width: var(--sidebar-panel-width);
-    height: auto;
+    // The drawer height follows the *visual* viewport while it is open
+    // (useDrawerVisualViewportHeight sets --drawer-vh): Chrome Android
+    // only updates the layout viewport after the toolbar animation
+    // finishes, so a plain top:0 + bottom:0 stretch would keep the
+    // previous toolbar state height and the bottom block (theme /
+    // Logout / footer) would sit too high or too low for a moment.
+    // Fallback `auto` = today's stretch behaviour when JS is off or the
+    // hook is inactive.
+    height: var(--drawer-vh, auto);
     transform: translateX(calc(-100% - 24px));
     background: var(--bg-primary);
     border: 0;
     border-right: 1px solid color-mix(in srgb, var(--border-color) 78%, transparent);
     border-radius: 0;
     box-shadow: none;
+    // The drawer itself must never scroll: on short viewports the whole
+    // drawer used to scroll, dragging the theme/Logout buttons and the
+    // footer along with it. Only the nav list scrolls now (below), so
+    // the bottom block stays pinned to the drawer's bottom edge.
+    overflow: hidden;
+
+    .nav-section {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      scrollbar-width: none;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+
+    .sidebar-actions,
+    .sidebar-footer {
+      flex-shrink: 0;
+    }
 
     &.open {
       transform: translateX(0);

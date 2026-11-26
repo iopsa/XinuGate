@@ -552,8 +552,6 @@ func NewUtlsHTTPClient(ctx context.Context, cfg *config.Config, auth *xinugateau
 			fallbackFn:  fallbackFn,
 		},
 	}
-	if timeout > 0 {
-		client.Timeout = timeout
-	}
+	client.Timeout = upstreamClientTimeout(timeout)
 	return client
 }

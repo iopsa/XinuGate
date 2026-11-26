@@ -158,10 +158,13 @@ export function wibHourOfDay(timestamp: number): number {
   return Math.floor((((timestamp + WIB_OFFSET_SECONDS) % 86400) + 86400) % 86400 / 3600);
 }
 
-// WIB clock for one Unix timestamp (UTC seconds): "HH:MM:SS". Same fixed
+// WIB clock for one Unix timestamp (UTC seconds): "HH.MM". Same fixed
 // +7 offset as wibDateString — WIB has no daylight saving.
 export function wibTimeString(timestamp: number): string {
-  return new Date((timestamp + WIB_OFFSET_SECONDS) * 1000).toISOString().slice(11, 19);
+  return new Date((timestamp + WIB_OFFSET_SECONDS) * 1000)
+    .toISOString()
+    .slice(11, 16)
+    .replace(':', '.');
 }
 
 // Rolling recent-requests list for the Live Requests panel (display-only,

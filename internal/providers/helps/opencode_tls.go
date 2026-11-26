@@ -81,9 +81,7 @@ func NewOpencodeHTTPClient(ctx context.Context, cfg *config.Config, auth *xinuga
 			base:   http.DefaultTransport,
 		},
 	}
-	if timeout > 0 {
-		client.Timeout = timeout
-	}
+	client.Timeout = upstreamClientTimeout(timeout)
 	return client
 }
 

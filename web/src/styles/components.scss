@@ -553,3 +553,52 @@ textarea {
 .hint {
   color: var(--text-secondary);
 }
+
+// Error boundary fallback: full-viewport card shown when a render crashes,
+// so one bad page never blanks the whole console.
+.errorBoundary {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: $spacing-lg;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.errorBoundary-card {
+  width: min(560px, 100%);
+  padding: $spacing-xl;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-lg;
+  background-color: var(--bg-secondary);
+
+  h1 {
+    margin: 0 0 $spacing-sm;
+    font-size: 20px;
+  }
+
+  p {
+    margin: 0 0 $spacing-lg;
+    color: var(--text-secondary);
+  }
+}
+
+.errorBoundary-detail {
+  margin: 0 0 $spacing-lg;
+  padding: $spacing-sm $spacing-md;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--border-color);
+  border-radius: $radius-md;
+  background-color: var(--bg-tertiary);
+  color: $error-color;
+  font-size: 13px;
+}
+
+.errorBoundary-actions {
+  display: flex;
+  gap: $spacing-sm;
+  flex-wrap: wrap;
+}

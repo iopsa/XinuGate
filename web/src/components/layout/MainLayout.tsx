@@ -36,6 +36,8 @@ import {
   useThemeStore,
 } from '@/stores';
 import { AUTH_FILES_CHANGED_EVENT } from '@/features/authFiles/authFilesEvents';
+import { useDrawerVisualViewportHeight } from '@/hooks/useDrawerVisualViewportHeight';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getSidebarShortcutLabel, isSidebarToggleShortcut } from '@/utils/sidebarShortcut';
 
 const sidebarIcons: Record<string, ReactNode> = {
@@ -167,6 +169,11 @@ export function MainLayout() {
   const toggleTheme = useThemeStore((state) => state.toggleTheme);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const isMobileViewport = useMediaQuery('(max-width: 768px)');
+  // While the mobile drawer is open, size it from the visual viewport so
+  // the bottom block tracks the edge the user actually sees during the
+  // Chrome toolbar animation (see useDrawerVisualViewportHeight).
+  useDrawerVisualViewportHeight(sidebarOpen && isMobileViewport);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [authFilesCount, setAuthFilesCount] = useState<number | null>(null);
   const [railTooltip, setRailTooltip] = useState<{
