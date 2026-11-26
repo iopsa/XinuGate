@@ -10,6 +10,8 @@ import {
 } from '@/utils/recentRequests';
 import type { Config } from '@/types';
 import type { AuthFileItem } from '@/types/authFile';
+import { useDailyUsage } from './useDailyUsage';
+import { dailyUsageToTrafficWindow, mergeDailyProviders } from '../dailyTraffic';
 import {
   TRAFFIC_BUCKET_MINUTES,
   type CredentialHealth,
@@ -27,6 +29,7 @@ const EMPTY_TRAFFIC: TrafficWindow = {
   peakTotal: 0,
   peakIndex: -1,
   windowMinutes: 0,
+  source: 'live',
 };
 
 
@@ -74,6 +77,7 @@ const buildTrafficWindow = (bucketGroups: RecentRequestBucket[][]): TrafficWindo
     peakTotal,
     peakIndex,
     windowMinutes: buckets.length * TRAFFIC_BUCKET_MINUTES,
+    source: 'live',
   };
 };
 
@@ -122,6 +126,11 @@ export function useDashboardOverview() {
     enabled: connected,
   });
 
+  // Daily traffic comes from the persistent usage history (today, WIB). When
+  // it is unavailable (store disabled or fetch failed) the dashboard falls
+  // back to the rolling in-memory window below instead of going blank.
+  const { daily, refreshDailyUsage, streamStatus } = useDailyUsage({ enabled: connected });
+
   const [authFiles, setAuthFiles] = useState<AuthFileItem[] | null>(null);
 
   const loadAuthFiles = useCallback(async () => {
@@ -158,8 +167,9 @@ export function useDashboardOverview() {
       loadAuthFiles(),
       loadModels(),
       refreshRecentRequests(),
+      refreshDailyUsage(),
     ]);
-  }, [connected, fetchConfig, loadAuthFiles, loadModels, refreshRecentRequests]);
+  }, [connected, fetchConfig, loadAuthFiles, loadModels, refreshRecentRequests, refreshDailyUsage]);
 
   const providerKeyCounts = useMemo(() => (config ? getProviderKeyCounts(config) : null), [config]);
 
@@ -231,11 +241,25 @@ export function useDashboardOverview() {
         (a, b) => b.total - a.total || b.credentials - a.credentials || a.id.localeCompare(b.id)
       );
 
+    // Daily (WIB calendar day) is the primary source: it survives restarts
+    // and resets at 00:00 WIB. Credential counts still come from the live
+    // accumulators above, since /daily-usage has no credential information.
+    if (daily?.enabled) {
+      const credentialCounts = new Map<string, number>();
+      accumulators.forEach((accumulator, id) => {
+        credentialCounts.set(id, accumulator.credentials);
+      });
+      return {
+        traffic: dailyUsageToTrafficWindow(daily),
+        providers: mergeDailyProviders(daily, credentialCounts),
+      };
+    }
+
     return {
       traffic: buildTrafficWindow(allBucketGroups),
       providers: providerRows,
     };
-  }, [usageByProvider, authFiles]);
+  }, [usageByProvider, authFiles, daily]);
 
   const credentials = useMemo<CredentialHealth | null>(() => {
     if (!authFiles) return null;
@@ -287,5 +311,6 @@ export function useDashboardOverview() {
     providers,
     credentials,
     refresh,
+    streamStatus,
   };
 }

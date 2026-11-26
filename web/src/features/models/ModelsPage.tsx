@@ -12,7 +12,6 @@ import {
   IconRefreshCw,
   IconSearch,
 } from '@/components/ui/icons';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { AUTH_FILE_ICONS, getTypeLabel } from '@/features/authFiles/constants';
 import { PROVIDER_LOGOS, NEEDS_DARK_SURFACE_ICONS } from '@/features/providers/brandLogos';
 import { CredentialModelCard } from './CredentialModelCard';
@@ -89,7 +88,6 @@ export function ModelsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const catalog = useModelsCatalog();
-  useHeaderRefresh(catalog.refetch);
 
   const [query, setQuery] = useState('');
   const [openProviderGroups, setOpenProviderGroups] = useState<Set<string>>(new Set());

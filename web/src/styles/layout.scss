@@ -146,8 +146,7 @@
     }
   }
 
-  .mobile-sidebar-actions,
-  .header-actions {
+  .mobile-sidebar-actions {
     position: absolute;
     top: var(--shell-gutter);
     display: inline-flex;
@@ -172,23 +171,7 @@
     display: none;
   }
 
-  .header-actions {
-    right: var(--shell-gutter);
-  }
-
-  .header-actions-divider {
-    width: 1px;
-    height: 18px;
-    margin: 0 2px;
-    background: color-mix(in srgb, var(--border-color) 75%, transparent);
-
-    @media (max-width: $breakpoint-mobile) {
-      display: none;
-    }
-  }
-
-  .mobile-sidebar-actions .btn,
-  .header-actions .btn {
+  .mobile-sidebar-actions .btn {
     width: var(--floating-control-size);
     height: var(--floating-control-size);
     min-width: var(--floating-control-size);
@@ -220,12 +203,6 @@
   .mobile-menu-btn {
     display: none;
     flex-shrink: 0;
-  }
-
-  .theme-menu {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
   }
 
   svg {
@@ -620,8 +597,97 @@
     }
   }
 
-  .sidebar-footer {
+  .sidebar-actions {
+    // Dua tombol terpisah di bawah sidebar (varian dari track segmented):
+    // masing-masing tombol lebar penuh, ikon + label seperti nav item,
+    // radius-sm 8px — round tapi masih agak kotak. Label disembunyikan
+    // saat sidebar collapsed (ikut showSidebarLabels di TSX) sehingga
+    // hanya ikon yang tampil, seperti nav item.
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
     margin-top: auto;
+
+    .sidebar-action-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      min-height: 34px;
+      padding: 6px 10px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      transition:
+        color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+        background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+        box-shadow var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+        transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out);
+
+      .sidebar-action-icon {
+        width: 18px;
+        height: 18px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        color: color-mix(in srgb, var(--text-primary) 58%, transparent);
+        transition: color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out);
+
+        svg {
+          width: 16px;
+          height: 16px;
+          display: block;
+        }
+      }
+
+      .sidebar-action-label {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      &:hover {
+        // Hover = permukaan terangkat seperti tombol aktif toggle.
+        background: var(--floating-surface, var(--bg-primary));
+        box-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.12),
+          0 1px 2px rgba(0, 0, 0, 0.08);
+        color: var(--text-primary);
+
+        .sidebar-action-icon {
+          color: var(--text-primary);
+        }
+      }
+
+      &:active:not(:disabled) {
+        transform: scale(0.98);
+      }
+
+      &:focus-visible {
+        outline: 2px solid var(--primary-color);
+        outline-offset: -1px;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .sidebar-action-btn {
+      transition: none;
+
+      &:active:not(:disabled) {
+        transform: none;
+      }
+    }
+  }
+
+  .sidebar-footer {
     padding: 10px 8px 2px;
     border-top: 1px solid color-mix(in srgb, var(--border-color) 55%, transparent);
     display: flex;
@@ -719,7 +785,10 @@
 .main-content {
   flex: 1 0 auto;
   min-height: 100%;
-  padding: 70px clamp(20px, 3vw, 48px) 40px;
+  // Dulu 70px untuk memberi ruang pada floating header actions di
+  // pojok kanan atas; tombol itu sudah pindah ke bawah sidebar,
+  // jadi ruang atas dikurangi supaya konten naik.
+  padding: 30px clamp(20px, 3vw, 48px) 40px;
   display: flex;
   flex-direction: column;
   gap: $spacing-lg;
@@ -767,17 +836,6 @@
   .main-header {
     .sidebar-toggle-floating {
       display: none;
-    }
-
-    .header-actions {
-      top: var(--shell-gutter);
-      right: var(--shell-gutter);
-      max-width: calc(
-        100vw - var(--shell-gutter) - var(--shell-gutter) - var(--floating-control-size) - 14px
-      );
-      padding: 5px;
-      gap: 2px;
-      border-radius: var(--radius-sm);
     }
 
     .mobile-sidebar-actions {

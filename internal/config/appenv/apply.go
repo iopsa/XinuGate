@@ -49,6 +49,15 @@ func SeedDefaults(ctx context.Context, store *Store) error {
 // ApplyToConfig applies SQLite-backed settings to the live configuration.
 // ENV-only bootstrap keys (port, host, data_dir, ...) are deliberately skipped:
 // they are applied directly by the server entrypoint.
+//
+// Precedence: when the settings table and the configuration document
+// disagree, the settings table wins. It is the only per-field timestamped
+// record — a settings row's updated_at changes only when that field is
+// written, while the document's updated_at bumps on every document save, so
+// document recency cannot prove which value for a single field is newer.
+// Writers must therefore keep the two stores in sync (see
+// ApplySettingsAndConfigDocument and the management handler's
+// persistSettingLocked); readers must never prefer the document.
 func ApplyToConfig(ctx context.Context, store *Store, cfg *config.Config) error {
 	if store == nil || cfg == nil {
 		return nil

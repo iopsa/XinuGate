@@ -16,7 +16,6 @@ import {
   IconSidebarStore,
   IconTrash2,
 } from '@/components/ui/icons';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { pluginsApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { getErrorMessage, isRecord } from '@/utils/helpers';
@@ -120,7 +119,6 @@ export function PluginsPage() {
     []
   );
 
-  useHeaderRefresh(loadPlugins, connected);
 
   useEffect(() => {
     void loadPlugins();

@@ -10,7 +10,6 @@ import {
   IconSidebarSystem,
 } from '@/components/ui/icons';
 import { useAuthStore } from '@/stores';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { formatCompactNumber, formatDateValue, formatPercent } from '@/utils/format';
 import { useDashboardOverview } from './hooks/useDashboardOverview';
 import { LiveWire } from './components/LiveWire';
@@ -31,10 +30,17 @@ export function DashboardPage() {
   const serverVersion = useAuthStore((state) => state.serverVersion);
   const serverBuildDate = useAuthStore((state) => state.serverBuildDate);
 
-  const { connectionStatus, connected, config, counts, traffic, providers, credentials, refresh } =
-    useDashboardOverview();
+  const {
+    connectionStatus,
+    connected,
+    config,
+    counts,
+    traffic,
+    providers,
+    credentials,
+    streamStatus,
+  } = useDashboardOverview();
 
-  useHeaderRefresh(refresh, connected);
 
 
   const heroRef = useRevealGroup<HTMLElement>();
@@ -47,12 +53,28 @@ export function DashboardPage() {
   const animatedTotal = useCountUp(traffic.total, connected);
 
   const windowLabel = useMemo(() => {
+    if (traffic.source === 'daily') return t('dashboard.window_daily');
     if (traffic.windowMinutes <= 0) return DASH;
     const { hours, minutes } = splitWindowMinutes(traffic.windowMinutes);
     if (hours === 0) return t('dashboard.window_m', { minutes });
     if (minutes === 0) return t('dashboard.window_h', { hours });
     return t('dashboard.window_hm', { hours, minutes });
-  }, [traffic.windowMinutes, t]);
+  }, [traffic.source, traffic.windowMinutes, t]);
+
+  const heroWindowMeta =
+    traffic.source === 'daily'
+      ? t('dashboard.hero_window_meta_daily')
+      : t('dashboard.hero_window_meta', { window: windowLabel });
+
+  const heroSparkLabel =
+    traffic.source === 'daily'
+      ? t('dashboard.hero_spark_label_daily')
+      : t('dashboard.hero_spark_label', { window: windowLabel });
+
+  const trafficDescription =
+    traffic.source === 'daily'
+      ? t('dashboard.traffic_description_daily')
+      : t('dashboard.traffic_description', { window: windowLabel });
 
   const heroSparkPoints = useMemo(
     () => traffic.buckets.map((bucket) => bucket.success + bucket.failed),
@@ -88,7 +110,10 @@ export function DashboardPage() {
       key: 'success',
       label: t('dashboard.success_rate'),
       value: traffic.successRate === null ? DASH : formatPercent(traffic.successRate),
-      hint: t('dashboard.stat_success_hint', { total: traffic.total.toLocaleString() }),
+      hint:
+        traffic.source === 'daily'
+          ? t('dashboard.stat_success_hint_daily', { total: traffic.total.toLocaleString() })
+          : t('dashboard.stat_success_hint', { total: traffic.total.toLocaleString() }),
       meter: traffic.successRate,
       tone: successRateTone,
     },
@@ -215,18 +240,33 @@ export function DashboardPage() {
           <div className={styles.heroPanelTop}>
             <span className={styles.heroPanelLabel}>{t('dashboard.hero_requests_label')}</span>
             {connected && (
-              <span className={styles.liveBadge}>
+              <span
+                className={`${styles.liveBadge} ${
+                  traffic.source === 'daily' && streamStatus === 'polling'
+                    ? styles.liveBadgePolling
+                    : ''
+                }`}
+                title={
+                  traffic.source === 'daily'
+                    ? t(
+                        streamStatus === 'live'
+                          ? 'usage.stream_live_hint'
+                          : 'dashboard.stream_polling_hint',
+                      )
+                    : undefined
+                }
+              >
                 <i className={styles.liveDot} aria-hidden="true" />
-                {t('dashboard.hero_live')}
+                {traffic.source === 'daily'
+                  ? t(streamStatus === 'live' ? 'usage.stream_live' : 'usage.stream_polling')
+                  : t('dashboard.hero_live')}
               </span>
             )}
           </div>
           <strong className={styles.heroFigure}>
             {connected ? formatHeadline(animatedTotal) : DASH}
           </strong>
-          <span className={styles.heroPanelMeta}>
-            {t('dashboard.hero_window_meta', { window: windowLabel })}
-          </span>
+          <span className={styles.heroPanelMeta}>{heroWindowMeta}</span>
           {traffic.total > 0 && (
             <div className={styles.ratioBar} aria-hidden="true">
               {traffic.totalSuccess > 0 && (
@@ -256,10 +296,7 @@ export function DashboardPage() {
             </span>
           </div>
           <div className={styles.heroWire}>
-            <LiveWire
-              points={heroSparkPoints}
-              ariaLabel={t('dashboard.hero_spark_label', { window: windowLabel })}
-            />
+            <LiveWire points={heroSparkPoints} ariaLabel={heroSparkLabel} />
           </div>
         </div>
       </section>
@@ -288,9 +325,7 @@ export function DashboardPage() {
         <section className={styles.panel} ref={trafficRef}>
           <header className={styles.panelHead}>
             <h2 className={styles.panelTitle}>{t('dashboard.traffic_title')}</h2>
-            <p className={styles.sectionDescription}>
-              {t('dashboard.traffic_description', { window: windowLabel })}
-            </p>
+            <p className={styles.sectionDescription}>{trafficDescription}</p>
           </header>
           <ThroughputChart traffic={traffic} />
         </section>

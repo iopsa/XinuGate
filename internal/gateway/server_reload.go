@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"reflect"
 	"time"
 
@@ -202,7 +203,7 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 	githubauth.SetToken(cfg.GitHubToken)
 	webui.SetCurrentConfig(cfg)
 	clientip.SetTrustedProxies(cfg.TrustedProxies)
-	usagehistory.ApplyConfig(cfg.UsageStatisticsEnabled, s.configFilePath)
+	usagehistory.ApplyConfig(cfg.UsageStatisticsEnabled, filepath.Dir(s.configFilePath))
 	if errContext := ctx.Err(); errContext != nil {
 		return false
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/config"
 	"xinugate/internal/config/appenv"
 	"xinugate/internal/configsource"
 )
@@ -50,6 +51,25 @@ func (h *Handler) syncSettingToDocument(key, value string) {
 	}
 	if err := configsource.UpdateNestedScalar(src, path, value); err != nil {
 		log.WithError(err).WithField("setting", key).Warn("failed to mirror setting into config document")
+	}
+}
+
+// syncSettingsFromDocument mirrors the SQLite-owned scalar paths found in the
+// given document into the settings table, so a document-only write (e.g. a raw
+// YAML upload) cannot leave the two stores disagreeing. Keys absent from the
+// document are left untouched.
+func syncSettingsFromDocument(ctx context.Context, store *appenv.Store, document []byte) {
+	if store == nil {
+		return
+	}
+	for key, path := range sqliteDocumentPaths {
+		value, ok := configScalarAtPath(document, config.ResolveDocumentPath(document, strings.Join(path, ".")))
+		if !ok {
+			continue
+		}
+		if err := store.SetSetting(ctx, key, value); err != nil {
+			log.WithError(err).WithField("setting", key).Warn("failed to mirror document value into setting")
+		}
 	}
 }
 

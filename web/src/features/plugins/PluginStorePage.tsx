@@ -17,7 +17,6 @@ import {
   IconSettings,
   IconShield,
 } from '@/components/ui/icons';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { pluginStoreApi } from '@/services/api';
 import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { getErrorMessage, isRecord } from '@/utils/helpers';
@@ -525,7 +524,6 @@ export function PluginStorePage() {
     }
   }, [connected, t]);
 
-  useHeaderRefresh(loadStore, connected);
 
   useEffect(() => {
     void loadStore();

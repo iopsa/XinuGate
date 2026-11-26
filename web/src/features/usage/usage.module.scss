@@ -158,7 +158,12 @@ $bar-cached: #d99a3c;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
   background: var(--bg-primary);
-  overflow: hidden;
+  // overflow: clip (not hidden): a hidden overflow turns the strip into a
+  // scroll container, and Chrome then fails to paint/hit-test the KPI
+  // <strong> values after the tab below swaps content (Overview -> Breakdown
+  // showed labels only until a reload). clip keeps the rounded corners
+  // without the scroll container, so the bug cannot recur. Do not revert.
+  overflow: clip;
 
   @media (max-width: 900px) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -197,12 +202,13 @@ $bar-cached: #d99a3c;
 .accent { color: $bar-input; }
 .success { color: var(--viz-success); }
 .warning { color: $bar-cached; }
+.output { color: $bar-output; }
 .muted { color: var(--text-secondary); }
 
 .dashboardGrid {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
-  align-items: stretch;
+  align-items: start;
   gap: 12px;
 
   @media (max-width: 1000px) {
@@ -258,8 +264,6 @@ $bar-cached: #d99a3c;
   }
 }
 
-.dotInput,
-.dotOutput,
 .dot_uncached,
 .dot_cached,
 .dot_output {
@@ -275,72 +279,6 @@ $bar-cached: #d99a3c;
 .dotOutput,
 .dot_output { background: $bar-output; }
 .dot_cached { background: $bar-cached; }
-
-.chart {
-  display: flex;
-  gap: 8px;
-  height: 220px;
-  min-width: 0;
-  overflow: hidden;
-  padding-top: 4px;
-}
-
-.yAxis {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  justify-content: space-between;
-  width: 46px;
-  color: var(--text-quaternary);
-  font-size: 9px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.plot {
-  display: flex;
-  flex: 1;
-  align-items: flex-end;
-  gap: 1px;
-  min-width: 0;
-  overflow: hidden;
-  border-bottom: 1px solid var(--border-color);
-  border-left: 1px solid var(--border-color);
-  background-image: repeating-linear-gradient(
-    to top,
-    transparent 0,
-    transparent calc(50% - 1px),
-    color-mix(in srgb, var(--border-color) 60%, transparent) 50%,
-    transparent calc(50% + 1px)
-  );
-}
-
-.bar {
-  display: flex;
-  flex: 1 1 0;
-  flex-direction: column-reverse;
-  min-width: 1px;
-  height: 100%;
-  cursor: default;
-
-  span {
-    display: block;
-    width: 100%;
-    min-height: 0;
-  }
-}
-
-.barInput { background: $bar-input; opacity: 0.85; }
-.barOutput { background: $bar-output; }
-
-.xAxis {
-  display: flex;
-  justify-content: space-between;
-  min-width: 0;
-  margin: 6px 0 0 54px;
-  color: var(--text-quaternary);
-  font-size: 9px;
-}
 
 .breakdown {
   display: grid;
@@ -466,7 +404,9 @@ $bar-cached: #d99a3c;
 
 .tableWrap {
   width: 100%;
+  max-height: 480px;
   overflow-x: auto;
+  overflow-y: auto;
 }
 
 .table {
@@ -481,6 +421,14 @@ $bar-cached: #d99a3c;
     font-weight: 600;
     text-align: right;
     white-space: nowrap;
+  }
+
+  thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding-top: 8px;
+    background: var(--bg-primary);
   }
 
   td {
@@ -538,11 +486,412 @@ $bar-cached: #d99a3c;
 
 .disclaimer {
   margin: 0;
-  color: var(--text-quaternary);
-  font-size: 9.5px;
+  color: var(--text-tertiary);
+  font-size: 10.5px;
   line-height: 1.5;
+}
+
+.tableFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.pageButtons {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pageBtn {
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .spinning { animation: none; }
+}
+
+// Loading skeletons: muted pulsing bars shown only until the first fetch
+// completes, so the page never flashes 0/— and an empty message.
+.skeletonBar {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--bg-tertiary);
+  animation: usage-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.skeletonBarLabel { width: 55%; }
+.skeletonBarValue { width: 75%; height: 20px; }
+.skeletonBarWide { width: 100%; }
+
+.skeletonCircle {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: var(--bg-tertiary);
+  animation: usage-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+.chartSkeleton {
+  height: 200px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  animation: usage-skeleton-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes usage-skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.chartToggle {
+  // Segmented track, pola ModeSwitch: container membulat sedang
+  // (radius-md 12px — round tapi masih agak kotak, bukan pill),
+  // tombol di dalamnya radius-sm 8px sehingga sudutnya bersarang rapi
+  // (container 12px minus padding 3px).
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: var(--bg-tertiary);
+}
+
+.toggleBtn,
+.switchBtn {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    background-color var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    box-shadow var(--dur-hover, 200ms) var(--ease-out-strong, ease-out),
+    transform var(--dur-press, 160ms) var(--ease-out-strong, ease-out);
+
+  &:hover:not(.toggleActive):not(.switchActive) {
+    color: var(--text-primary);
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+}
+
+.toggleActive,
+.switchActive {
+  // Selected = permukaan solid yang terangkat (pola ModeSwitch), bukan
+  // tint + inset border. Tint abu-abu sebelumnya terbaca seperti focus
+  // ring; permukaan + bayangan lembut ini yang menandai "terpilih".
+  background: var(--floating-surface, var(--bg-primary));
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggleBtn,
+  .switchBtn {
+    transition: none;
+
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}
+
+.toggleBtn:focus-visible,
+.switchBtn:focus-visible {
+  // --focus-ring tidak pernah didefinisikan di tema, jadi outline lama
+  // tidak tampil sama sekali. Pakai pola ModeSwitch: outline solid
+  // mengikuti bentuk tombol, jelas beda dari active state (yang tidak
+  // memakai outline sama sekali).
+  outline: 2px solid var(--primary-color);
+  outline-offset: -1px;
+}
+
+.pageBtn:focus-visible,
+.refreshBtn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.chartStack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.chartSvg {
+  width: 100%;
+  height: auto;
+  min-width: 0;
+}
+
+.gridline {
+  stroke: var(--border-color);
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.gridlineBase {
+  stroke: var(--border-color);
+  stroke-width: 1;
+  opacity: 0.9;
+}
+
+.yTick {
+  fill: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.xTick {
+  fill: var(--text-tertiary);
+  font-size: 10px;
+}
+
+.partialMarker {
+  stroke: var(--text-quaternary);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.freeNote {
+  margin: -6px 0 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+// Absolutely positioned over the chart so hovering never shifts the legend,
+// X labels, or anything else below it.
+.chartTooltip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 180px;
+  max-width: calc(100% - 16px);
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+.tooltipLabel {
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
+.tooltipRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+
+  strong {
+    color: var(--text-primary);
+  }
+}
+
+.tooltipFamily {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+
+  i {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 2px;
+  }
+}
+
+.chartLegend {
+  i {
+    width: 8px;
+    height: 8px;
+    flex: none;
+    border-radius: 2px;
+  }
+}
+
+.peakLabel {
+  margin-left: auto;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.viewTable {
+  color: var(--text-tertiary);
+  font-size: 11px;
+
+  summary {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  table {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+    text-align: left;
+  }
+
+  th,
+  td {
+    padding: 4px 8px 4px 0;
+    border-bottom: 1px solid var(--border-color);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  th:first-child,
+  td:first-child {
+    text-align: left;
+  }
+
+  th[scope=row] {
+    color: var(--text-primary);
+    font-weight: 400;
+  }
+}
+
+.breakdownToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewSwitcher {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary, var(--bg-primary));
+}
+
+.searchLabel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 160px;
+  color: var(--text-tertiary);
+  font-size: 11px;
+}
+
+.searchInput {
+  flex: 1;
+  min-height: 30px;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.exportButtons {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.exportBtn {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-primary);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  &:hover:not(:disabled) {
+    color: var(--text-primary);
+  }
+}
+
+.sortBtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-tertiary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+}
+
+.sortActive {
+  color: var(--text-primary);
+}
+
+.retentionNote {
+  margin: 0;
+  color: var(--text-quaternary);
+  font-size: 10.5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeletonBar,
+  .skeletonCircle,
+  .chartSkeleton { animation: none; }
 }

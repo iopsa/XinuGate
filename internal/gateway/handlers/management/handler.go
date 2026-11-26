@@ -5,10 +5,12 @@ package management
 import (
 	"context"
 	"crypto/subtle"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -528,6 +530,58 @@ func (h *Handler) persistLocked(c *gin.Context) bool {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
 		return false
 	}
+	h.respondAndReloadLocked(c)
+	return true
+}
+
+// persistSettingLocked saves the current in-memory config together with one
+// SQLite-backed setting, in a single transaction.
+//
+// The settings table is the source of truth for the fields it owns:
+// appenv.ApplyToConfig overwrites the document value from the table on every
+// boot and every config reload. A document-only save of such a field is
+// reverted within one watcher poll (~1s), so a single-field toggle could
+// never stick. Writing both stores atomically keeps them in sync.
+// File-backed deployments have no settings table and fall back to the
+// document-only save. It expects the caller to hold h.mu.
+func (h *Handler) persistSettingLocked(c *gin.Context, settingKey, settingValue string) bool {
+	if !writableSettingKey(settingKey) {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("unknown setting: %s", settingKey)})
+		return false
+	}
+	src := h.source()
+	sqliteSource, ok := src.(*configsource.SQLite)
+	if !ok || sqliteSource.Store == nil {
+		return h.persistLocked(c)
+	}
+	data, err := src.Read()
+	if err != nil {
+		if !errors.Is(err, configsource.ErrNotFound) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to read config: %v", err)})
+			return false
+		}
+		data = []byte("{}\n")
+	}
+	saved, err := config.SaveConfigPreserveCommentsBytes(data, h.cfg, c.GetBool(ConfigV8ContextKey))
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
+		return false
+	}
+	reqCtx := context.Background()
+	if c != nil && c.Request != nil {
+		reqCtx = c.Request.Context()
+	}
+	if err := sqliteSource.Store.ApplySettingsAndConfigDocument(reqCtx, map[string]string{settingKey: settingValue}, saved); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to save config: %v", err)})
+		return false
+	}
+	h.respondAndReloadLocked(c)
+	return true
+}
+
+// respondAndReloadLocked publishes the saved config and triggers the async
+// runtime reload. It expects the caller to hold h.mu.
+func (h *Handler) respondAndReloadLocked(c *gin.Context) {
 	snapshot := h.reloadSnapshotConfigLocked()
 	c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	var reqCtx context.Context
@@ -535,12 +589,11 @@ func (h *Handler) persistLocked(c *gin.Context) bool {
 		reqCtx = c.Request.Context()
 	}
 	h.reloadConfigAfterManagementSaveAsync(reqCtx, snapshot)
-	return true
 }
 
 // Helper methods for simple types. The setter and the save run under h.mu, so a
 // reload publishing h.cfg cannot replace it between the change and the save.
-func (h *Handler) updateBoolField(c *gin.Context, set func(bool)) {
+func (h *Handler) updateBoolField(c *gin.Context, set func(bool), settingKey string) {
 	var body struct {
 		Value *bool `json:"value"`
 	}
@@ -551,10 +604,14 @@ func (h *Handler) updateBoolField(c *gin.Context, set func(bool)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	set(*body.Value)
+	if settingKey != "" {
+		h.persistSettingLocked(c, settingKey, strconv.FormatBool(*body.Value))
+		return
+	}
 	h.persistLocked(c)
 }
 
-func (h *Handler) updateIntField(c *gin.Context, set func(int)) {
+func (h *Handler) updateIntField(c *gin.Context, set func(int), settingKey string) {
 	var body struct {
 		Value *int `json:"value"`
 	}
@@ -565,10 +622,14 @@ func (h *Handler) updateIntField(c *gin.Context, set func(int)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	set(*body.Value)
+	if settingKey != "" {
+		h.persistSettingLocked(c, settingKey, strconv.Itoa(*body.Value))
+		return
+	}
 	h.persistLocked(c)
 }
 
-func (h *Handler) updateStringField(c *gin.Context, set func(string)) {
+func (h *Handler) updateStringField(c *gin.Context, set func(string), settingKey string) {
 	var body struct {
 		Value *string `json:"value"`
 	}
@@ -579,5 +640,9 @@ func (h *Handler) updateStringField(c *gin.Context, set func(string)) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	set(*body.Value)
+	if settingKey != "" {
+		h.persistSettingLocked(c, settingKey, *body.Value)
+		return
+	}
 	h.persistLocked(c)
 }

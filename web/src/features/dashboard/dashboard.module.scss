@@ -166,6 +166,19 @@
   }
 }
 
+// Stream down: the 10s poll is still refreshing, so the badge stays but the
+// dot goes quiet and grey — same visual language as the Usage page pill.
+.liveBadgePolling {
+  border-color: var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+
+  .liveDot {
+    background: var(--text-tertiary);
+    animation: none;
+  }
+}
+
 
 .heroFigure {
   font-family: $font-mono;

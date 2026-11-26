@@ -51,12 +51,19 @@ export function ThroughputChart({ traffic }: ThroughputChartProps) {
     }));
   }, [buckets]);
 
-  const summary = t('dashboard.traffic_chart_summary', {
-    total,
-    success: totalSuccess,
-    failed: totalFailure,
-    minutes: traffic.windowMinutes,
-  });
+  const summary =
+    traffic.source === 'daily'
+      ? t('dashboard.traffic_chart_summary_daily', {
+          total,
+          success: totalSuccess,
+          failed: totalFailure,
+        })
+      : t('dashboard.traffic_chart_summary', {
+          total,
+          success: totalSuccess,
+          failed: totalFailure,
+          minutes: traffic.windowMinutes,
+        });
 
   const activeBucket = activeIndex === null ? null : buckets[activeIndex];
   const activeTotal = activeBucket ? activeBucket.success + activeBucket.failed : 0;
@@ -65,7 +72,13 @@ export function ThroughputChart({ traffic }: ThroughputChartProps) {
     return (
       <div className={styles.placeholder}>
         <p className={styles.placeholderTitle}>{t('dashboard.traffic_unavailable')}</p>
-        <p className={styles.placeholderHint}>{t('dashboard.traffic_unavailable_hint')}</p>
+        <p className={styles.placeholderHint}>
+          {t(
+            traffic.source === 'daily'
+              ? 'dashboard.traffic_unavailable_hint_daily'
+              : 'dashboard.traffic_unavailable_hint'
+          )}
+        </p>
       </div>
     );
   }

@@ -1,113 +1,43 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconRefreshCw } from '@/components/ui/icons';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
-import { formatDateTimeValue } from '@/utils/format';
 import { providerLabel } from '@/features/dashboard/utils';
-import type {
-  UsageHistoryModelRow,
-  UsageHistoryTimePoint,
-  UsageHistoryTotals,
-} from '@/services/api/usage';
+import type { UsageHistoryTotals } from '@/services/api/usage';
 import { useUsageOverview } from './useUsageOverview';
 import {
+  breakdownToCsv,
+  breakdownToJson,
   buildKpis,
   buildTokenSegments,
   cacheHitRate,
-  downsampleTimeline,
+  filterBreakdownRows,
   filterModelRows,
-  filterTimelineByRange,
-  trendScale,
+  formatCost,
+  formatTokens,
+  groupRowsByProvider,
+  paginateRows,
+  sortBreakdownRows,
+  toBreakdownRows,
   uniqueFilterValues,
+  type BreakdownRow,
+  type BreakdownSort,
+  type BreakdownSortKey,
   type UsageRange,
   type UsageTab,
 } from './usageView';
+import { UsageTrendChart } from './UsageTrendChart';
 import styles from './usage.module.scss';
 
 const DASH = '—';
 const DONUT_CIRCUMFERENCE = 2 * Math.PI * 42;
 
-const formatTokens = (value: number): string => {
-  if (value < 100_000) return Math.round(value).toLocaleString();
-  if (value < 1_000_000) return `${(value / 1000).toFixed(1)}K`;
-  if (value < 1_000_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  return `${(value / 1_000_000_000).toFixed(2)}B`;
-};
-
-const formatCost = (value: number): string => {
-  if (!Number.isFinite(value) || value <= 0) return '$0.00';
-  if (value < 0.01) return '<$0.01';
-  if (value < 1000) return `$${value.toFixed(2)}`;
-  return `$${formatTokens(value)}`;
-};
-
-type TrendProps = {
-  timeline: readonly UsageHistoryTimePoint[];
-  language: string;
-};
-
-function TokenTrend({ timeline, language }: TrendProps) {
-  const { t } = useTranslation();
-  const bars = useMemo(() => downsampleTimeline(timeline), [timeline]);
-  const scale = trendScale(bars);
-  const first = timeline[0]?.hour;
-  const last = timeline[timeline.length - 1]?.hour;
-
-  return (
-    <section className={styles.card}>
-      <header className={styles.cardHeader}>
-        <div>
-          <h2>{t('usage.trend_title')}</h2>
-          <p>{t('usage.trend_description')}</p>
-        </div>
-        <div className={styles.chartLegend}>
-          <span><i className={styles.dotInput} />{t('usage.stat_input')}</span>
-          <span><i className={styles.dotOutput} />{t('usage.segment_output')}</span>
-        </div>
-      </header>
-      {timeline.length === 0 ? (
-        <p className={styles.empty}>{t('usage.trend_empty')}</p>
-      ) : (
-        <>
-          <div className={styles.chart}>
-            <div className={styles.yAxis} aria-hidden="true">
-              <span>{formatTokens(scale)}</span>
-              <span>{formatTokens(scale / 2)}</span>
-              <span>0</span>
-            </div>
-            <div className={styles.plot}>
-              {bars.map((point) => {
-                const inputPct = Math.min(100, (point.inputTokens / scale) * 100);
-                const outputPct = Math.min(100, (point.outputTokens / scale) * 100);
-                return (
-                  <div
-                    key={point.hour}
-                    className={styles.bar}
-                    title={`${formatDateTimeValue(point.hour, language)} · ${t('usage.stat_input')}: ${formatTokens(point.inputTokens)} · ${t('usage.segment_output')}: ${formatTokens(point.outputTokens)}`}
-                  >
-                    <span className={styles.barOutput} style={{ height: `${outputPct}%` }} />
-                    <span className={styles.barInput} style={{ height: `${inputPct}%` }} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          <div className={styles.xAxis} aria-hidden="true">
-            <span>{first ? formatDateTimeValue(first, language) : DASH}</span>
-            <span>{last ? formatDateTimeValue(last, language) : DASH}</span>
-          </div>
-        </>
-      )}
-    </section>
-  );
-}
-
 function TokenBreakdown({
   totals,
   cacheHit,
+  skeleton,
 }: {
   totals: UsageHistoryTotals;
   cacheHit: number | null;
+  skeleton: boolean;
 }) {
   const { t } = useTranslation();
   const segments = useMemo(() => buildTokenSegments(totals), [totals]);
@@ -123,6 +53,37 @@ function TokenBreakdown({
     [segments]
   );
 
+  if (skeleton) {
+    return (
+      <section className={styles.card}>
+        <header className={styles.cardHeader}>
+          <div>
+            <h2>{t('usage.breakdown_title')}</h2>
+            <p>{t('usage.breakdown_description')}</p>
+          </div>
+        </header>
+        <div className={styles.breakdown}>
+          <div className={styles.skeletonCircle} role="status" aria-label={t('common.loading')} />
+          <div className={styles.segments}>
+            {[0, 1, 2].map((index) => (
+              <div key={index} className={styles.segment}>
+                <span className={`${styles.skeletonBar} ${styles.skeletonBarLabel}`} />
+                <span className={`${styles.skeletonBar} ${styles.skeletonBarWide}`} />
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={styles.miniGrid}>
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index}>
+              <span className={`${styles.skeletonBar} ${styles.skeletonBarLabel}`} />
+              <span className={`${styles.skeletonBar} ${styles.skeletonBarValue}`} />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className={styles.card}>
@@ -185,9 +146,65 @@ function TokenBreakdown({
   );
 }
 
-function ModelTable({ rows }: { rows: readonly UsageHistoryModelRow[] }) {
+const SORT_COLUMNS: { key: BreakdownSortKey; labelKey: string }[] = [
+  { key: 'name', labelKey: 'usage.col_model' },
+  { key: 'requests', labelKey: 'usage.col_requests' },
+  { key: 'inputTokens', labelKey: 'usage.col_input' },
+  { key: 'outputTokens', labelKey: 'usage.col_output' },
+  { key: 'totalTokens', labelKey: 'usage.col_total' },
+  { key: 'costUsd', labelKey: 'usage.col_cost' },
+];
+
+function downloadFile(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+function BreakdownTable({
+  rows,
+  view,
+  sort,
+  search,
+  onViewChange,
+  onSortChange,
+  onSearchChange,
+  onExport,
+}: {
+  rows: readonly BreakdownRow[];
+  view: 'model' | 'provider';
+  sort: BreakdownSort;
+  search: string;
+  onViewChange: (view: 'model' | 'provider') => void;
+  onSortChange: (sort: BreakdownSort) => void;
+  onSearchChange: (query: string) => void;
+  onExport: (format: 'csv' | 'json') => void;
+}) {
   const { t } = useTranslation();
   const unknown = t('dashboard.provider_unknown');
+
+  // Page resets when the visible set is re-sliced by the table's own
+  // controls. Deliberately NOT on `rows`: the 30s poll refreshes the data
+  // (new array identity) and must not yank the user back to page 1.
+  // paginateRows clamps the page when a refresh shrinks the set.
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    setPage(1);
+  }, [search, view, sort]);
+  const { pageRows, pageCount, safePage, start, end } = paginateRows(rows, page);
+
+  const toggleSort = (key: BreakdownSortKey) => {
+    if (sort.key === key) {
+      onSortChange({ key, dir: sort.dir === 'asc' ? 'desc' : 'asc' });
+    } else {
+      onSortChange({ key, dir: key === 'name' ? 'asc' : 'desc' });
+    }
+  };
+
   return (
     <section className={styles.card}>
       <header className={styles.cardHeader}>
@@ -197,6 +214,39 @@ function ModelTable({ rows }: { rows: readonly UsageHistoryModelRow[] }) {
         </div>
         <span className={styles.countBadge}>{rows.length}</span>
       </header>
+      <div className={styles.breakdownToolbar}>
+        <div className={styles.viewSwitcher} role="group" aria-label={t('usage.models_title')}>
+          {(['model', 'provider'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className={[styles.switchBtn, view === value && styles.switchActive].filter(Boolean).join(" ")}
+              aria-pressed={view === value}
+              onClick={() => onViewChange(value)}
+            >
+              {t(value === 'model' ? 'usage.breakdown_by_model' : 'usage.breakdown_by_provider')}
+            </button>
+          ))}
+        </div>
+        <label className={styles.searchLabel}>
+          <span>{t('usage.breakdown_search')}</span>
+          <input
+            type="search"
+            className={styles.searchInput}
+            value={search}
+            placeholder={t('usage.breakdown_search_placeholder')}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        </label>
+        <div className={styles.exportButtons}>
+          <button type="button" className={styles.exportBtn} disabled={rows.length === 0} onClick={() => onExport('csv')}>
+            {t('usage.export_csv')}
+          </button>
+          <button type="button" className={styles.exportBtn} disabled={rows.length === 0} onClick={() => onExport('json')}>
+            {t('usage.export_json')}
+          </button>
+        </div>
+      </div>
       {rows.length === 0 ? (
         <p className={styles.empty}>{t('usage.models_empty')}</p>
       ) : (
@@ -204,20 +254,34 @@ function ModelTable({ rows }: { rows: readonly UsageHistoryModelRow[] }) {
           <table className={styles.table}>
             <thead>
               <tr>
-                <th className={styles.left}>{t('usage.col_model')}</th>
-                <th>{t('usage.col_requests')}</th>
-                <th>{t('usage.col_input')}</th>
-                <th>{t('usage.col_output')}</th>
-                <th>{t('usage.col_total')}</th>
-                <th>{t('usage.col_cost')}</th>
+                {SORT_COLUMNS.map((column, index) => (
+                  <th
+                    key={column.key}
+                    className={index === 0 ? styles.left : undefined}
+                    aria-sort={sort.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                  >
+                    <button
+                      type="button"
+                      className={`${styles.sortBtn} ${sort.key === column.key ? styles.sortActive : ''}`}
+                      onClick={() => toggleSort(column.key)}
+                    >
+                      {t(column.labelKey)}
+                      {sort.key === column.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}
+                    </button>
+                  </th>
+                ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <tr key={`${row.provider}\u0000${row.model}`}>
+              {pageRows.map((row) => (
+                <tr key={`${row.provider}\u0000${row.name}`}>
                   <td className={styles.left}>
-                    <strong>{row.model}</strong>
-                    <small>{providerLabel(row.provider, unknown)}</small>
+                    <strong>{view === 'provider' ? providerLabel(row.provider, unknown) : row.name}</strong>
+                    <small>
+                      {view === 'provider'
+                        ? t('usage.breakdown_models', { count: row.modelCount })
+                        : providerLabel(row.provider, unknown)}
+                    </small>
                   </td>
                   <td className={styles.num}>{row.requests.toLocaleString()}</td>
                   <td className={styles.num}>{formatTokens(row.inputTokens)}</td>
@@ -230,55 +294,81 @@ function ModelTable({ rows }: { rows: readonly UsageHistoryModelRow[] }) {
           </table>
         </div>
       )}
+      {rows.length > 0 && (
+        <div className={styles.tableFooter}>
+          <span>{t('usage.table_showing', { start, end, count: rows.length })}</span>
+          <div className={styles.pageButtons}>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              disabled={safePage <= 1}
+              onClick={() => setPage(safePage - 1)}
+            >
+              {t('usage.table_prev')}
+            </button>
+            <span>
+              {safePage} / {pageCount}
+            </span>
+            <button
+              type="button"
+              className={styles.pageBtn}
+              disabled={safePage >= pageCount}
+              onClick={() => setPage(safePage + 1)}
+            >
+              {t('usage.table_next')}
+            </button>
+          </div>
+        </div>
+      )}
       <p className={styles.disclaimer}>{t('usage.cost_disclaimer')}</p>
     </section>
   );
 }
 
 export function UsagePage() {
-  const { t, i18n } = useTranslation();
-  const { connected, usage, loading, error, refresh, connectionStatus } = useUsageOverview();
+  const { t } = useTranslation();
   const [tab, setTab] = useState<UsageTab>('overview');
   const [range, setRange] = useState<UsageRange>('24h');
+  const { connected, usage, loading, error, connectionStatus, hasLoaded } =
+    useUsageOverview(range);
   const [modelFilter, setModelFilter] = useState('');
   const [providerFilter, setProviderFilter] = useState('');
+  const [view, setView] = useState<'model' | 'provider'>('model');
+  const [sort, setSort] = useState<BreakdownSort>({ key: 'totalTokens', dir: 'desc' });
+  const [search, setSearch] = useState('');
 
-  useHeaderRefresh(refresh, connected);
 
-  const timeline = useMemo(() => filterTimelineByRange(usage.timeline, range), [range, usage.timeline]);
+  const timeline = usage.timeline;
   const filters = useMemo(() => uniqueFilterValues(usage.byModel), [usage.byModel]);
-  const rows = useMemo(
-    () => filterModelRows(usage.byModel, modelFilter, providerFilter),
-    [modelFilter, providerFilter, usage.byModel]
-  );
-  const kpis = useMemo(() => buildKpis(usage.totals, timeline), [timeline, usage.totals]);
-  const activeWindow = useMemo(() => {
-    if (timeline.length === 0) return DASH;
-    const first = formatDateTimeValue(timeline[0].hour, i18n.language) || DASH;
-    const last = formatDateTimeValue(timeline[timeline.length - 1].hour, i18n.language) || DASH;
-    return first === last ? first : `${first} → ${last}`;
-  }, [i18n.language, timeline]);
+  const rows = useMemo(() => {
+    const filtered = filterModelRows(usage.byModel, modelFilter, providerFilter);
+    const grouped = view === 'provider' ? groupRowsByProvider(filtered) : toBreakdownRows(filtered);
+    return sortBreakdownRows(filterBreakdownRows(grouped, search), sort);
+  }, [modelFilter, providerFilter, search, sort, usage.byModel, view]);
+  const kpis = useMemo(() => buildKpis(usage.totals), [usage.totals]);
+  // First load only: show skeletons until the first fetch completes, so the
+  // page never flashes 0/— and an empty message while data is on its way.
+  // Later polls refresh in place and keep showing the last known data.
+  const showSkeleton = connected && !hasLoaded && !error;
+  const handleExport = (format: 'csv' | 'json') => {
+    const filename = `xinugate-usage-${view}-${range}.${format}`;
+    if (format === 'csv') {
+      downloadFile(filename, breakdownToCsv(rows, view), 'text/csv;charset=utf-8');
+    } else {
+      downloadFile(filename, breakdownToJson(rows), 'application/json;charset=utf-8');
+    }
+  };
 
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
           <h1>{t('usage.hero_title')}</h1>
-          <p>{t('usage.hero_meta', { window: activeWindow })}</p>
-        </div>
-        <div className={styles.headerActions}>
-          <span className={`${styles.statusPill} ${usage.enabled ? styles.statusOn : ''}`}>
-            <i /> {usage.enabled ? t('usage.status_collecting') : t('usage.status_idle')}
-          </span>
-          <span className={styles.recordCount}>{t('usage.records', { count: usage.byModel.length })}</span>
-          <button type="button" className={styles.iconButton} onClick={() => void refresh()} disabled={!connected || loading} aria-label={t('config_management.reload')}>
-            <IconRefreshCw size={14} className={loading ? styles.spinning : undefined} />
-          </button>
         </div>
       </header>
 
       <div className={styles.tabBar} role="tablist">
-        {(['overview', 'models'] as const).map((value) => (
+        {(['overview', 'breakdown'] as const).map((value) => (
           <button
             key={value}
             type="button"
@@ -287,7 +377,7 @@ export function UsagePage() {
             className={tab === value ? styles.tabActive : styles.tab}
             onClick={() => setTab(value)}
           >
-            {t(value === 'overview' ? 'usage.tab_overview' : 'usage.tab_models')}
+            {t(value === 'overview' ? 'usage.tab_overview' : 'usage.tab_breakdown')}
           </button>
         ))}
       </div>
@@ -297,6 +387,7 @@ export function UsagePage() {
           <select value={range} onChange={(event) => setRange(event.target.value as UsageRange)}>
             <option value="24h">{t('usage.range_24h')}</option>
             <option value="7d">{t('usage.range_7d')}</option>
+            <option value="30d">{t('usage.range_30d')}</option>
             <option value="all">{t('usage.range_all')}</option>
           </select>
         </label>
@@ -313,27 +404,54 @@ export function UsagePage() {
           </select>
         </label>
       </div>
+      {range === 'all' && (
+        <p className={styles.retentionNote}>{t('usage.retention_note', { days: usage.retentionDays })}</p>
+      )}
 
       {error && <p className={styles.errorNote} role="alert">{t('usage.error_note')}</p>}
       {connected && !usage.enabled && !loading && <p className={styles.empty}>{t('usage.disabled_note')}</p>}
       {connectionStatus !== 'connected' && <p className={styles.empty}>{t('common.disconnected')}</p>}
 
-      <section className={styles.kpiStrip}>
-        {kpis.map((kpi) => (
-          <div key={kpi.key} className={styles.kpi}>
-            <span>{t(kpi.labelKey)}</span>
-            <strong className={styles[kpi.tone]}>{kpi.value}</strong>
-          </div>
-        ))}
+      <section className={styles.kpiStrip} aria-busy={showSkeleton}>
+        {showSkeleton
+          ? Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className={styles.kpi}>
+                <span className={`${styles.skeletonBar} ${styles.skeletonBarLabel}`} />
+                <span className={`${styles.skeletonBar} ${styles.skeletonBarValue}`} />
+              </div>
+            ))
+          : kpis.map((kpi) => (
+              <div key={kpi.key} className={styles.kpi}>
+                <span>{t(kpi.labelKey)}</span>
+                <strong className={styles[kpi.tone]}>{kpi.value}</strong>
+              </div>
+            ))}
       </section>
 
       {tab === 'overview' ? (
         <div className={styles.dashboardGrid}>
-          <TokenTrend timeline={timeline} language={i18n.language} />
-          <TokenBreakdown totals={usage.totals} cacheHit={cacheHitRate(usage.totals)} />
+          <UsageTrendChart
+            timeline={timeline}
+            granularity={usage.granularity}
+            skeleton={showSkeleton}
+          />
+          <TokenBreakdown
+            totals={usage.totals}
+            cacheHit={cacheHitRate(usage.totals)}
+            skeleton={showSkeleton}
+          />
         </div>
       ) : (
-        <ModelTable rows={rows} />
+        <BreakdownTable
+          rows={rows}
+          view={view}
+          sort={sort}
+          search={search}
+          onViewChange={setView}
+          onSortChange={setSort}
+          onSearchChange={setSearch}
+          onExport={handleExport}
+        />
       )}
     </div>
   );

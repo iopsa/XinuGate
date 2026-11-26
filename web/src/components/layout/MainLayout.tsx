@@ -33,11 +33,9 @@ import { INLINE_LOGO_JPEG } from '@/assets/logoInline';
 import {
   useAuthStore,
   useConfigStore,
-  useNotificationStore,
   useThemeStore,
 } from '@/stores';
 import { AUTH_FILES_CHANGED_EVENT } from '@/features/authFiles/authFilesEvents';
-import { triggerHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { getSidebarShortcutLabel, isSidebarToggleShortcut } from '@/utils/sidebarShortcut';
 
 const sidebarIcons: Record<string, ReactNode> = {
@@ -104,12 +102,6 @@ const headerIconProps: SVGProps<SVGSVGElement> = {
 };
 
 const headerIcons = {
-  refresh: (
-    <svg {...headerIconProps}>
-      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
-      <path d="M21 3v5h-5" />
-    </svg>
-  ),
   menu: (
     <svg {...headerIconProps}>
       <path d="M4 7h16" />
@@ -162,7 +154,6 @@ const headerIcons = {
 
 export function MainLayout() {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
   const location = useLocation();
 
   const logout = useAuthStore((state) => state.logout);
@@ -171,7 +162,6 @@ export function MainLayout() {
   const serverVersion = useAuthStore((state) => state.serverVersion);
 
   const fetchConfig = useConfigStore((state) => state.fetchConfig);
-  const clearCache = useConfigStore((state) => state.clearCache);
 
   const theme = useThemeStore((state) => state.theme);
   const toggleTheme = useThemeStore((state) => state.toggleTheme);
@@ -448,27 +438,6 @@ export function MainLayout() {
     return 'vertical';
   }, []);
 
-  const handleRefreshAll = async () => {
-    clearCache();
-    const results = await Promise.allSettled([
-      fetchConfig(true),
-      loadAuthFilesCount(),
-      triggerHeaderRefresh(),
-    ]);
-    const rejected = results.find((result) => result.status === 'rejected');
-    if (rejected && rejected.status === 'rejected') {
-      const reason = rejected.reason;
-      const message =
-        typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : '';
-      showNotification(
-        `${t('notification.refresh_failed')}${message ? `: ${message}` : ''}`,
-        'error'
-      );
-      return;
-    }
-    showNotification(t('notification.data_refreshed'), 'success');
-  };
-
   const togglePluginResourceDrawer = useCallback((_drawerID: string) => {}, []);
 
   const showRailTooltip = useCallback(
@@ -710,31 +679,6 @@ export function MainLayout() {
           </Button>
         </div>
 
-        <div className="header-actions floating-actions">
-          <span className="header-actions-divider" aria-hidden="true" />
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={handleRefreshAll}
-            title={t('header.refresh_all')}
-          >
-            {headerIcons.refresh}
-          </Button>
-          <div className="theme-menu">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleTheme}
-              title={t('theme.switch')}
-              aria-label={t('theme.switch')}
-            >
-              {theme === 'dark' ? headerIcons.sun : headerIcons.moon}
-            </Button>
-          </div>
-          <Button variant="ghost" size="sm" onClick={logout} title={t('header.logout')}>
-            {headerIcons.logout}
-          </Button>
-        </div>
       </header>
 
       <div className="main-body">
@@ -776,6 +720,39 @@ export function MainLayout() {
                 {group.items.map((item) => renderNavItem(item))}
               </div>
             ))}
+          </div>
+
+          <div className="sidebar-actions">
+            <button
+              type="button"
+              className="sidebar-action-btn"
+              onClick={toggleTheme}
+              title={t('theme.switch')}
+              aria-label={t(theme === 'dark' ? 'theme.light_mode' : 'theme.dark_mode')}
+            >
+              <span className="sidebar-action-icon" aria-hidden="true">
+                {theme === 'dark' ? headerIcons.sun : headerIcons.moon}
+              </span>
+              {showSidebarLabels && (
+                <span className="sidebar-action-label">
+                  {t(theme === 'dark' ? 'theme.light_mode' : 'theme.dark_mode')}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              className="sidebar-action-btn"
+              onClick={logout}
+              title={t('header.logout')}
+              aria-label={t('header.logout')}
+            >
+              <span className="sidebar-action-icon" aria-hidden="true">
+                {headerIcons.logout}
+              </span>
+              {showSidebarLabels && (
+                <span className="sidebar-action-label">{t('header.logout')}</span>
+              )}
+            </button>
           </div>
 
           {showSidebarLabels && (

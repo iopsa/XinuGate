@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePageTransitionLayer } from '@/components/common/PageTransitionLayer';
-import { useHeaderRefresh } from '@/hooks/useHeaderRefresh';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { useProviderRecentRequests } from '@/components/providers/hooks/useProviderRecentRequests';
@@ -44,8 +42,6 @@ export function ProvidersWorkbenchPage() {
   const connectionStatus = useAuthStore((s) => s.connectionStatus);
   const { showNotification, showConfirmation } = useNotificationStore();
 
-  const pageTransitionLayer = usePageTransitionLayer();
-  const isCurrentLayer = pageTransitionLayer ? pageTransitionLayer.status === 'current' : true;
 
   const workbench = useProviderWorkbench();
   const [authFiles, setAuthFiles] = useState<AuthFileItem[]>([]);
@@ -89,7 +85,6 @@ export function ProvidersWorkbenchPage() {
     ]);
   }, [refreshAuthFiles, refreshRecentRequests, workbench]);
 
-  useHeaderRefresh(handleRefresh, isCurrentLayer);
 
   const disableMutations =
     connectionStatus !== 'connected' ||

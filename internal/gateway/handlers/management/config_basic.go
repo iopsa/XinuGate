@@ -151,6 +151,14 @@ func (h *Handler) PutConfigYAML(c *gin.Context) {
 		return
 	}
 	h.cfg = newCfg
+	// Keep the settings table aligned with the uploaded document: the
+	// settings table is the source of truth on reload, so a document-only
+	// upload of a SQLite-owned field would otherwise be reverted.
+	if sqliteSource, ok := src.(*configsource.SQLite); ok && sqliteSource.Store != nil {
+		if stored, errRead := src.Read(); errRead == nil {
+			syncSettingsFromDocument(c.Request.Context(), sqliteSource.Store, stored)
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"ok": true, "changed": []string{"config"}})
 }
 
@@ -180,14 +188,16 @@ func (h *Handler) GetConfigYAML(c *gin.Context) {
 
 // Debug
 func (h *Handler) GetDebug(c *gin.Context) { c.JSON(200, gin.H{"debug": h.cfg.Debug}) }
-func (h *Handler) PutDebug(c *gin.Context) { h.updateBoolField(c, func(v bool) { h.cfg.Debug = v }) }
+func (h *Handler) PutDebug(c *gin.Context) {
+	h.updateBoolField(c, func(v bool) { h.cfg.Debug = v }, "debug")
+}
 
 // UsageStatisticsEnabled
 func (h *Handler) GetUsageStatisticsEnabled(c *gin.Context) {
 	c.JSON(200, gin.H{"usage-statistics-enabled": h.cfg.UsageStatisticsEnabled})
 }
 func (h *Handler) PutUsageStatisticsEnabled(c *gin.Context) {
-	h.updateBoolField(c, func(v bool) { h.cfg.UsageStatisticsEnabled = v })
+	h.updateBoolField(c, func(v bool) { h.cfg.UsageStatisticsEnabled = v }, "usage_statistics_enabled")
 }
 
 // UsageStatisticsEnabled
@@ -195,7 +205,7 @@ func (h *Handler) GetLoggingToFile(c *gin.Context) {
 	c.JSON(200, gin.H{"logging-to-file": h.cfg.LoggingToFile})
 }
 func (h *Handler) PutLoggingToFile(c *gin.Context) {
-	h.updateBoolField(c, func(v bool) { h.cfg.LoggingToFile = v })
+	h.updateBoolField(c, func(v bool) { h.cfg.LoggingToFile = v }, "")
 }
 
 // LogsMaxTotalSizeMB
@@ -245,7 +255,7 @@ func (h *Handler) PutErrorLogsMaxFiles(c *gin.Context) {
 // Request log
 func (h *Handler) GetRequestLog(c *gin.Context) { c.JSON(200, gin.H{"request-log": h.cfg.RequestLog}) }
 func (h *Handler) PutRequestLog(c *gin.Context) {
-	h.updateBoolField(c, func(v bool) { h.cfg.RequestLog = v })
+	h.updateBoolField(c, func(v bool) { h.cfg.RequestLog = v }, "")
 }
 
 // Websocket auth
@@ -253,7 +263,7 @@ func (h *Handler) GetWebsocketAuth(c *gin.Context) {
 	c.JSON(200, gin.H{"ws-auth": h.cfg.WebsocketAuth})
 }
 func (h *Handler) PutWebsocketAuth(c *gin.Context) {
-	h.updateBoolField(c, func(v bool) { h.cfg.WebsocketAuth = v })
+	h.updateBoolField(c, func(v bool) { h.cfg.WebsocketAuth = v }, "")
 }
 
 // Request retry
@@ -261,7 +271,7 @@ func (h *Handler) GetRequestRetry(c *gin.Context) {
 	c.JSON(200, gin.H{"request-retry": h.cfg.RequestRetry})
 }
 func (h *Handler) PutRequestRetry(c *gin.Context) {
-	h.updateIntField(c, func(v int) { h.cfg.RequestRetry = v })
+	h.updateIntField(c, func(v int) { h.cfg.RequestRetry = v }, "request_retry")
 }
 
 // Max retry credentials
@@ -269,7 +279,7 @@ func (h *Handler) GetMaxRetryCredentials(c *gin.Context) {
 	c.JSON(200, gin.H{"max-retry-credentials": h.cfg.MaxRetryCredentials})
 }
 func (h *Handler) PutMaxRetryCredentials(c *gin.Context) {
-	h.updateIntField(c, func(v int) { h.cfg.MaxRetryCredentials = v })
+	h.updateIntField(c, func(v int) { h.cfg.MaxRetryCredentials = v }, "")
 }
 
 // Max retry interval
@@ -277,7 +287,7 @@ func (h *Handler) GetMaxRetryInterval(c *gin.Context) {
 	c.JSON(200, gin.H{"max-retry-interval": h.cfg.MaxRetryInterval})
 }
 func (h *Handler) PutMaxRetryInterval(c *gin.Context) {
-	h.updateIntField(c, func(v int) { h.cfg.MaxRetryInterval = v })
+	h.updateIntField(c, func(v int) { h.cfg.MaxRetryInterval = v }, "")
 }
 
 // ForceModelPrefix
@@ -285,7 +295,7 @@ func (h *Handler) GetForceModelPrefix(c *gin.Context) {
 	c.JSON(200, gin.H{"force-model-prefix": h.cfg.ForceModelPrefix})
 }
 func (h *Handler) PutForceModelPrefix(c *gin.Context) {
-	h.updateBoolField(c, func(v bool) { h.cfg.ForceModelPrefix = v })
+	h.updateBoolField(c, func(v bool) { h.cfg.ForceModelPrefix = v }, "")
 }
 
 func normalizeRoutingStrategy(strategy string) (string, bool) {
@@ -333,7 +343,7 @@ func (h *Handler) PutRoutingStrategy(c *gin.Context) {
 // Proxy URL
 func (h *Handler) GetProxyURL(c *gin.Context) { c.JSON(200, gin.H{"proxy-url": h.cfg.ProxyURL}) }
 func (h *Handler) PutProxyURL(c *gin.Context) {
-	h.updateStringField(c, func(v string) { h.cfg.ProxyURL = v })
+	h.updateStringField(c, func(v string) { h.cfg.ProxyURL = v }, "")
 }
 func (h *Handler) DeleteProxyURL(c *gin.Context) {
 	h.mu.Lock()

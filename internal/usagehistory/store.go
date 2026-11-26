@@ -78,6 +78,14 @@ type Store struct {
 	dirty         bool
 	retentionDays int
 	nowFunc       func() time.Time
+
+	// Live stream subscribers (see stream.go). Guarded by streamMu, never
+	// by mu: publish happens on the request path and must not contend with
+	// bucket aggregation.
+	streamMu   sync.Mutex
+	streamSubs map[int]chan UsageStreamEvent
+	streamNext int
+	streamSeq  int64
 }
 
 var (
@@ -371,6 +379,28 @@ func (s *Store) Add(sample Sample) {
 	bucket.CostUSD += cost
 	s.dirty = true
 	s.mu.Unlock()
+
+	// Push the same numbers to live stream subscribers now, instead of
+	// waiting for the next 30s flush. Publish is non-blocking; a slow
+	// subscriber is dropped rather than stalling this call.
+	failed := 0
+	if sample.Failed {
+		failed = 1
+	}
+	s.publishUsageEvent(UsageStreamEvent{
+		Type:         "event",
+		Timestamp:    ts.Unix(),
+		Provider:     CanonicalProviderID(provider),
+		Model:        model,
+		Family:       ModelFamily(model),
+		Requests:     1,
+		Failed:       failed,
+		InputTokens:  sample.UncachedInput + sample.CacheRead + sample.CacheWrite,
+		OutputTokens: sample.OutputTokens,
+		CachedTokens: sample.CachedTokens,
+		TotalTokens:  sample.TotalTokens,
+		CostUSD:      cost,
+	})
 }
 
 // Snapshot returns a copy of all buckets, sorted by hour then provider/model.
@@ -512,6 +542,14 @@ func (s *Store) Clear() error {
 	}
 	s.mu.Unlock()
 	return s.Flush()
+}
+
+// RetentionDays reports how many days of history the store keeps.
+func (s *Store) RetentionDays() int {
+	if s == nil {
+		return 0
+	}
+	return s.retentionDays
 }
 
 // Close closes the underlying SQLite database if opened by this store.
