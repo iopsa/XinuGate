@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconArrowDown, IconCopy, IconDownload, IconSearch, IconX } from '@/components/ui/icons';
-import { Button } from '@/components/ui/Button';
 import { useNotificationStore } from '@/stores';
 import {
   countByLevel,
@@ -210,30 +209,28 @@ export function ConsoleLogStream({ entries }: Props) {
         </button>
 
         {/* Copy */}
-        <Button
-          size="sm"
-          variant="outline"
+        <button
+          type="button"
           title="Copy visible lines"
           disabled={visible.length === 0}
           onClick={copyVisible}
-          className={styles.actionButton}
+          className={styles.wrapButton}
         >
           <IconCopy size={14} />
           Copy
-        </Button>
+        </button>
 
         {/* Export */}
-        <Button
-          size="sm"
-          variant="outline"
+        <button
+          type="button"
           title="Download visible lines"
           disabled={visible.length === 0}
           onClick={downloadVisible}
-          className={styles.actionButton}
+          className={styles.wrapButton}
         >
           <IconDownload size={14} />
           Export
-        </Button>
+        </button>
       </div>
 
       {/* Viewport */}
@@ -257,16 +254,16 @@ export function ConsoleLogStream({ entries }: Props) {
                     .join(', ')} rows are hidden by the level chips.`
                 : `No line contains “${query.trim()}”.`}
             </p>
-            <Button
-              size="sm"
-              variant="outline"
+            <button
+              type="button"
+              className={styles.wrapButton}
               onClick={() => {
                 setQuery('');
                 setMutedLevels(new Set());
               }}
             >
               Show all {entries.length} lines
-            </Button>
+            </button>
           </div>
         ) : (
           <div className={styles.rowList}>

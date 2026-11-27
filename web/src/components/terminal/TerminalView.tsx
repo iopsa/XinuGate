@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconTrash2 } from '@/components/ui/icons';
-import { Button } from '@/components/ui/Button';
 import { ConsoleLogStream } from './ConsoleLogStream';
 import { useAuthStore, useNotificationStore } from '@/stores';
 import { consoleLogsApi, type ConsoleLogRange } from '@/services/api/consoleLogs';
@@ -313,15 +312,14 @@ export function TerminalView({
         </select>
         <span className={styles.levelHint}>{t('console.server_level_hint')}</span>
 
-        <Button
-          size="sm"
-          variant="outline"
-          className={styles.clearButton}
+        <button
+          type="button"
+          className={`${styles.wrapButton} ${styles.clearButton}`}
           onClick={handleClear}
         >
           <IconTrash2 size={14} />
           Clear
-        </Button>
+        </button>
       </div>
 
       {/* Display filter bar: only affects what this view shows */}
@@ -370,25 +368,30 @@ export function TerminalView({
           onChange={(e) => setComponentInput(e.target.value)}
         />
 
-        <Button size="sm" variant="outline" onClick={handlePauseToggle}>
+        <button
+          type="button"
+          aria-pressed={paused}
+          className={`${styles.wrapButton} ${paused ? styles.active : ''}`}
+          onClick={handlePauseToggle}
+        >
           {paused ? t('console.resume') : t('console.pause')}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
+        </button>
+        <button
+          type="button"
+          className={styles.wrapButton}
           onClick={() => void loadHistory()}
           disabled={loadingHistory}
         >
           {t('console.refresh')}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
+        </button>
+        <button
+          type="button"
+          className={styles.wrapButton}
           onClick={handleLoadMore}
           disabled={!truncated || loadingMore || loadingHistory}
         >
           {loadingMore ? t('console.loading_more') : t('console.load_more')}
-        </Button>
+        </button>
       </div>
 
       {/* Status line */}

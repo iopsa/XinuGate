@@ -83,10 +83,6 @@
 
 .clearButton {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
 
   @include mobile {
     margin-left: 0;
@@ -292,6 +288,9 @@
 
 .wrapButton {
   @include button-reset;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 28px;
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-color);
@@ -306,19 +305,17 @@
     background-color: var(--bg-tertiary);
   }
 
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
   &.active {
     border-color: var(--primary-color);
     background-color: color-mix(in srgb, var(--primary-color) 12%, transparent);
     color: var(--primary-color);
     font-weight: 500;
   }
-}
-
-.actionButton {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
 }
 
 .viewport {
