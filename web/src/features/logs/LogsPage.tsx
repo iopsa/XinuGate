@@ -14,8 +14,6 @@ export function LogsPage() {
   // a ?tab= change made while this page is mounted. The URL is still kept in
   // sync (refresh / deep-link / bookmark read it back at mount).
   const [tab, setTab] = useState<LogsTab>(() => resolveLogsTab(searchParams.get('tab')));
-  const [consoleCount, setConsoleCount] = useState(0);
-  const [requestsTotal, setRequestsTotal] = useState(0);
 
   const handleTabChange = useCallback(
     (next: LogsTab) => {
@@ -26,8 +24,6 @@ export function LogsPage() {
     [setSearchParams]
   );
 
-  const handleConsoleCount = useCallback((count: number) => setConsoleCount(count), []);
-  const handleRequestsTotal = useCallback((total: number) => setRequestsTotal(total), []);
 
   return (
     <div className={styles.container}>
@@ -36,33 +32,31 @@ export function LogsPage() {
         <p className={styles.subtitle}>{t('logsPage.subtitle')}</p>
       </div>
 
-      <div className={styles.sectionSwitch} role="tablist" aria-label="Logs View">
+      <div className={styles.tabBar} role="tablist" aria-label="Logs View">
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'console'}
-          className={`${styles.sectionSwitchBtn} ${tab === 'console' ? styles.sectionSwitchActive : ''}`}
+          className={tab === 'console' ? styles.tabActive : styles.tab}
           onClick={() => handleTabChange('console')}
         >
-          <span>{t('logsPage.console_tab')}</span>
-          <span className={styles.sectionSwitchCount}>{consoleCount}</span>
+          {t('logsPage.console_tab')}
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'requests'}
-          className={`${styles.sectionSwitchBtn} ${tab === 'requests' ? styles.sectionSwitchActive : ''}`}
+          className={tab === 'requests' ? styles.tabActive : styles.tab}
           onClick={() => handleTabChange('requests')}
         >
-          <span>{t('logsPage.requests_tab')}</span>
-          <span className={styles.sectionSwitchCount}>{requestsTotal}</span>
+          {t('logsPage.requests_tab')}
         </button>
       </div>
 
       {tab === 'console' ? (
-        <TerminalView onLineCountChange={handleConsoleCount} />
+        <TerminalView />
       ) : (
-        <RequestLogsPage hideHeader onTotalChange={handleRequestsTotal} tab={tab} />
+        <RequestLogsPage hideHeader tab={tab} />
       )}
     </div>
   );

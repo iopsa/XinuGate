@@ -591,28 +591,24 @@ export function AuthFilesPage() {
 
       <VaultPulse files={files} statusBarCache={statusBarCache} />
 
-      <div className={styles.sectionSwitch} role="tablist" aria-label="Auth Files View">
+      <div className={styles.tabBar} role="tablist" aria-label="Auth Files View">
         <button
           type="button"
           role="tab"
           aria-selected={activeVaultTab === 'vault'}
-          className={`${styles.sectionSwitchBtn} ${activeVaultTab === 'vault' ? styles.sectionSwitchActive : ''}`}
+          className={activeVaultTab === 'vault' ? styles.tabActive : styles.tab}
           onClick={() => setActiveVaultTab('vault')}
         >
-          <span>Credential Vault</span>
-          <span className={styles.sectionSwitchCount}>{files.length}</span>
+          Credential Vault
         </button>
         <button
           type="button"
           role="tab"
           aria-selected={activeVaultTab === 'rules'}
-          className={`${styles.sectionSwitchBtn} ${activeVaultTab === 'rules' ? styles.sectionSwitchActive : ''}`}
+          className={activeVaultTab === 'rules' ? styles.tabActive : styles.tab}
           onClick={() => setActiveVaultTab('rules')}
         >
-          <span>OAuth Exclusions & Model Aliases</span>
-          <span className={styles.sectionSwitchCount}>
-            {Object.keys(excluded || {}).length + Object.keys(modelAlias || {}).length}
-          </span>
+          OAuth Exclusions & Model Aliases
         </button>
       </div>
 

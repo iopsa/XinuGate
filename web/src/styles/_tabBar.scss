@@ -1,0 +1,32 @@
+/* Shared tab bar, as used by the Usage page (Overview / Breakdown).
+   Plain text tabs with an underline on the active tab. Reused by the
+   Logs and Auth Files pages so all three switches look identical. */
+.tabBar {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border-color);
+  /* The Usage tabs are short; the Logs / Auth Files labels are longer,
+     so allow wrapping on narrow viewports instead of overflowing. */
+  flex-wrap: wrap;
+}
+
+.tab,
+.tabActive {
+  padding: 9px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--text-primary);
+  }
+}
+
+.tabActive {
+  border-bottom-color: var(--primary-color);
+  color: var(--text-primary);
+}
