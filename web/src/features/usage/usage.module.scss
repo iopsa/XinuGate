@@ -191,12 +191,18 @@ $bar-cached: #d99a3c;
   }
 }
 
+// Equal-height cards only inside .dashboardGrid. In .overviewStack (flex
+// column) height: 100% forced all cards to one shared height and clipped
+// taller content (Model Usage Over Time, CompactStatGrid).
+.dashboardGrid .card {
+  height: 100%;
+}
+
 .card {
   display: flex;
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  height: 100%;
   overflow: hidden;
   padding: 16px;
   border: 1px solid var(--border-color);
