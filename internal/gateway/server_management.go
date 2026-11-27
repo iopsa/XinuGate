@@ -85,6 +85,8 @@ func (s *Server) registerManagementRoutes() {
 		mgmt.PATCH("/usage-statistics-enabled", s.mgmt.PutUsageStatisticsEnabled)
 		mgmt.GET("/usage-history", s.mgmt.GetUsageHistory)
 		mgmt.GET("/usage-stream", s.mgmt.StreamUsageHistory)
+		mgmt.GET("/usage-analytics", s.mgmt.GetUsageAnalytics)
+		mgmt.GET("/usage-requests-by-provider-date", s.mgmt.GetUsageRequestsByProviderDate)
 		mgmt.GET("/daily-usage", s.mgmt.GetDailyUsage)
 		mgmt.DELETE("/usage-history", s.mgmt.DeleteUsageHistory)
 
