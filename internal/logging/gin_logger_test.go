@@ -297,7 +297,10 @@ func TestGinLogrusLoggerSkipsInternalDashboardReads(t *testing.T) {
 		{"request_logs_poll", http.MethodGet, "/v8/management/observability/request-logs", false},
 		{"console_clear_delete", http.MethodDelete, "/v0/management/console-logs", true},
 		{"console_level_put", http.MethodPut, "/v0/management/console-logs/level", true},
-		{"other_management_read", http.MethodGet, "/v0/management/config", true},
+		{"config_get", http.MethodGet, "/v0/management/config", false},
+		{"request_log_detail_get", http.MethodGet, "/v8/management/observability/request-logs/550e8400-e29b-41d4-a716-446655440000", false},
+		{"request_log_export_get", http.MethodGet, "/v8/management/observability/request-logs/export", true},
+		{"other_management_read", http.MethodGet, "/v1/models", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			engine := gin.New()
@@ -313,5 +316,71 @@ func TestGinLogrusLoggerSkipsInternalDashboardReads(t *testing.T) {
 				t.Errorf("access log present = %v, want %v", got, tc.wantLog)
 			}
 		})
+	}
+}
+
+func TestIsInternalDashboardRead(t *testing.T) {
+	skip := []string{
+		"/v0/management/console-logs",
+		"/v0/management/console-logs/level",
+		"/v0/management/daily-usage",
+		"/v0/management/usage-history",
+		"/v8/management/observability/request-logs",
+		"/v0/management/config",
+		"/v0/management/config.yaml",
+		"/v0/management/settings",
+		"/v0/management/auth-files",
+		"/v0/management/auth-files/models",
+		"/v0/management/oauth-excluded-models",
+		"/v0/management/oauth-model-alias",
+		"/v0/management/api-key-usage",
+		"/v0/management/api-keys",
+		"/v0/management/usage-analytics",
+		"/v0/management/usage-requests-by-provider-date",
+		"/v0/management/vertex-api-key",
+		"/v0/management/openai-compatibility",
+		"/v0/management/meta-api-key",
+		"/v0/management/plugins",
+		"/v0/management/plugin-store",
+		"/v0/management/get-auth-status",
+		"/v8/management/config.yaml",
+		"/v8/management/config-ownership",
+		"/v8/management/observability/request-logs/filters",
+		// Parameterized reads.
+		"/v8/management/observability/request-logs/550e8400-e29b-41d4-a716-446655440000",
+		"/v0/management/model-definitions/openai-compatible-nous",
+		"/v0/management/plugins/some-plugin/config",
+		"/v0/management/plugins/some-plugin/quota",
+	}
+	for _, path := range skip {
+		if !isInternalDashboardRead(http.MethodGet, path) {
+			t.Errorf("expected GET %s to be skipped", path)
+		}
+		if isInternalDashboardRead(http.MethodPut, path) || isInternalDashboardRead(http.MethodPost, path) || isInternalDashboardRead(http.MethodDelete, path) {
+			t.Errorf("expected non-GET %s to be logged", path)
+		}
+	}
+	logged := []string{
+		"/v0/management/api-call",
+		"/v1/models",
+		"/v0/management/config.yaml/",
+		"/v8/management/observability/request-logs/export",
+		"/v0/management/auth-files/download",
+		"/v0/management/settings/export",
+		"/v0/management/request-log-by-id/123",
+		"/v8/management/config",
+		"/v8/management/credentials",
+		"/v0/management/plugins/some-plugin/enabled",
+		"/v0/management/plugins/some-plugin",
+		"/v0/management/model-definitions/",
+		"/v0/management/does-not-exist",
+	}
+	for _, path := range logged {
+		if isInternalDashboardRead(http.MethodGet, path) {
+			t.Errorf("expected GET %s to be logged", path)
+		}
+	}
+	if isInternalDashboardRead(http.MethodPut, "/v0/management/config") {
+		t.Errorf("expected PUT /v0/management/config to be logged")
 	}
 }

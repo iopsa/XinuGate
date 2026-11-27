@@ -28,23 +28,96 @@ var aiAPIPrefixes = []string{
 
 // internalDashboardReadPaths lists read-only management endpoints the dashboard
 // itself reads to render: the daily-usage poll (every 10s), the usage-history
-// poll, the console history fetch and the request-logs list poll. Logging
-// their access lines would make the console grow from being viewed — opening
-// a menu writes the menu's own data fetches into the log the console shows,
-// and the console-logs fetch even logs itself. Writes on these paths
-// (PUT/DELETE/POST) are still logged, as are all other management reads.
+// poll, the console history fetch, the request-logs list poll, and every other
+// GET the dashboard fires when a menu or tab opens (config, auth files,
+// provider keys, usage analytics, plugin lists, ...). Logging their access
+// lines would make the console grow from being viewed — opening a menu writes
+// the menu's own data fetches into the log the console shows, and the
+// console-logs fetch even logs itself. Writes on these paths (PUT/DELETE/POST)
+// are still logged, as are all other management reads.
+//
+// Deliberately NOT skipped, even though the dashboard calls some of them:
+//   - POST /v0/management/api-call and GET /v1/models: not pure dashboard
+//     reads (api-call proxies a model call; /v1/models is also used by API
+//     clients), so they stay logged.
+//   - GETs that download or export data on an explicit user action
+//     (/v0/management/auth-files/download, /v0/management/settings/export,
+//     /v8/management/observability/request-logs/export, error-log downloads):
+//     exporting data is audit-relevant and stays logged.
+//   - GETs the web dashboard never calls (TUI-only v8 routes such as
+//     /v8/management/config and /v8/management/credentials, legacy v0 routes
+//     such as /v0/management/request-log-by-id/:id): left logged on purpose.
+//
+// The list is explicit on purpose: a prefix such as GET /v0/management/*
+// would also silence management-API reads by external clients.
 var internalDashboardReadPaths = map[string]bool{
-	"/v0/management/console-logs":               true,
-	"/v0/management/console-logs/level":         true,
-	"/v0/management/daily-usage":                true,
-	"/v0/management/usage-history":              true,
-	"/v8/management/observability/request-logs": true,
+	"/v0/management/api-key-usage":                      true,
+	"/v0/management/api-keys":                           true,
+	"/v0/management/auth-files":                         true,
+	"/v0/management/auth-files/models":                  true,
+	"/v0/management/config":                             true,
+	"/v0/management/config.yaml":                        true,
+	"/v0/management/console-logs":                       true,
+	"/v0/management/console-logs/level":                 true,
+	"/v0/management/daily-usage":                        true,
+	"/v0/management/get-auth-status":                    true,
+	"/v0/management/meta-api-key":                       true,
+	"/v0/management/oauth-excluded-models":              true,
+	"/v0/management/oauth-model-alias":                  true,
+	"/v0/management/openai-compatibility":               true,
+	"/v0/management/plugin-store":                       true,
+	"/v0/management/plugins":                            true,
+	"/v0/management/settings":                           true,
+	"/v0/management/usage-analytics":                    true,
+	"/v0/management/usage-history":                      true,
+	"/v0/management/usage-requests-by-provider-date":    true,
+	"/v0/management/vertex-api-key":                     true,
+	"/v8/management/config-ownership":                   true,
+	"/v8/management/config.yaml":                        true,
+	"/v8/management/observability/request-logs":         true,
+	"/v8/management/observability/request-logs/filters": true,
+}
+
+// internalDashboardReadPrefixes lists parameterized dashboard reads: a GET
+// whose path starts with one of these prefixes and has exactly one more path
+// segment is a dashboard self-read (request-log detail by id, model
+// definitions by channel).
+var internalDashboardReadPrefixes = []string{
+	"/v8/management/observability/request-logs/",
+	"/v0/management/model-definitions/",
 }
 
 // isInternalDashboardRead reports whether a request is a read the dashboard
 // performs for its own display, whose access line would only be noise.
 func isInternalDashboardRead(method, path string) bool {
-	return method == http.MethodGet && internalDashboardReadPaths[path]
+	if method != http.MethodGet {
+		return false
+	}
+	if internalDashboardReadPaths[path] {
+		return true
+	}
+	for _, prefix := range internalDashboardReadPrefixes {
+		rest, ok := strings.CutPrefix(path, prefix)
+		if !ok || rest == "" || strings.Contains(rest, "/") {
+			continue
+		}
+		// The literal "export" segment is an explicit data-export action and
+		// stays logged (see internalDashboardReadPaths); "filters" is already
+		// in the exact-match map above.
+		if rest == "export" {
+			continue
+		}
+		return true
+	}
+	// GET /v0/management/plugins/:id/config and /:id/quota: the Plugins page
+	// reads a plugin's config (and quota) when it is opened.
+	if rest, ok := strings.CutPrefix(path, "/v0/management/plugins/"); ok {
+		parts := strings.Split(rest, "/")
+		if len(parts) == 2 && parts[0] != "" && (parts[1] == "config" || parts[1] == "quota") {
+			return true
+		}
+	}
+	return false
 }
 
 const (
