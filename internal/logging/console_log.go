@@ -35,6 +35,9 @@ type ConsoleEntry struct {
 	RequestID string    `json:"request_id,omitempty"`
 	Caller    string    `json:"caller,omitempty"`
 	Message   string    `json:"message"`
+	// Component is the XinuGate source file that emitted the line, derived
+	// from Caller (see ComponentFromCaller).
+	Component string `json:"component,omitempty"`
 }
 
 // ConsoleEvent is the event payload streamed to subscribers via SSE.
@@ -126,7 +129,24 @@ func (h *ConsoleLogHook) Fire(entry *log.Entry) error {
 		RequestID: reqID,
 		Caller:    callerStr,
 		Message:   entry.Message,
+		Component: ComponentFromCaller(callerStr),
 	}
+
+	// Console JSON-lines history: durable, structured, same retention as
+	// main.log. The gin access log is intentionally left in its current
+	// text form: each access line is a single logrus entry, so it already
+	// appears here as one structured event with component "gin_logger"
+	// (level follows the status: info, warn, error). Rewriting it into
+	// Omniroute-shaped access events would fake structure the line does
+	// not carry.
+	enqueueConsoleJSONL(ConsoleJSONLEntry{
+		Timestamp:     entry.Time.UTC().Format(time.RFC3339Nano),
+		Level:         levelStr,
+		Component:     ComponentFromCaller(callerStr),
+		Message:       cleanLine,
+		CorrelationID: reqID,
+		Caller:        callerStr,
+	})
 
 	consoleManager.record(cEntry)
 	return nil

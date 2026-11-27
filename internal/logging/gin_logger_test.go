@@ -277,3 +277,41 @@ func TestGinLogrusLoggerHealthProbeStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestGinLogrusLoggerSkipsInternalDashboardReads(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := log.StandardLogger()
+	previousHooks := logger.ReplaceHooks(make(log.LevelHooks))
+	previousLevel := logger.GetLevel()
+	hook := logtest.NewLocal(logger)
+	logger.SetLevel(log.InfoLevel)
+	t.Cleanup(func() { logger.ReplaceHooks(previousHooks); logger.SetLevel(previousLevel) })
+	for _, tc := range []struct {
+		name, method, path string
+		wantLog            bool
+	}{
+		{"console_history_get", http.MethodGet, "/v0/management/console-logs", false},
+		{"console_level_get", http.MethodGet, "/v0/management/console-logs/level", false},
+		{"daily_usage_poll", http.MethodGet, "/v0/management/daily-usage", false},
+		{"usage_history_poll", http.MethodGet, "/v0/management/usage-history", false},
+		{"request_logs_poll", http.MethodGet, "/v8/management/observability/request-logs", false},
+		{"console_clear_delete", http.MethodDelete, "/v0/management/console-logs", true},
+		{"console_level_put", http.MethodPut, "/v0/management/console-logs/level", true},
+		{"other_management_read", http.MethodGet, "/v0/management/config", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := gin.New()
+			engine.Use(GinLogrusLogger())
+			engine.Handle(tc.method, tc.path, func(c *gin.Context) { c.Status(http.StatusOK) })
+			hook.Reset()
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path+"?limit=5", nil))
+			if recorder.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+			}
+			if got := len(hook.AllEntries()) > 0; got != tc.wantLog {
+				t.Errorf("access log present = %v, want %v", got, tc.wantLog)
+			}
+		})
+	}
+}

@@ -1,29 +1,126 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { IconTrash2 } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
 import { ConsoleLogStream } from './ConsoleLogStream';
 import { useAuthStore, useNotificationStore } from '@/stores';
-import { consoleLogsApi } from '@/services/api/consoleLogs';
-import { toConsoleEntry, type ConsoleEntry, type LogLevel } from '@/lib/consoleLog';
+import { consoleLogsApi, type ConsoleLogRange } from '@/services/api/consoleLogs';
+import {
+  passesLevelThreshold,
+  toConsoleEntry,
+  type ConsoleEntry,
+  type DisplayLevel,
+  type LogLevel,
+} from '@/lib/consoleLog';
 import styles from './TerminalView.module.scss';
 
 const MAX_LINES = 200;
 const LOG_LEVELS: LogLevel[] = ['debug', 'info', 'warn', 'error'];
+const DISPLAY_LEVELS: DisplayLevel[] = ['all', 'debug', 'info', 'warn', 'error'];
+const RANGES: ConsoleLogRange[] = ['1h', '24h', '7d', 'all'];
 
-export function TerminalView() {
+const entryKey = (entry: ConsoleEntry): string =>
+  `${entry.time}|${entry.level}|${entry.line}`;
+
+export function TerminalView({
+  onLineCountChange,
+}: {
+  /** Reports how many lines are currently shown, for the Logs tab badge. */
+  onLineCountChange?: (count: number) => void;
+}) {
+  const { t } = useTranslation();
   const { showNotification } = useNotificationStore();
   const apiBase = useAuthStore((state) => state.apiBase);
   const managementKey = useAuthStore((state) => state.managementKey);
 
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
+  // Server log level: what the server records (PUT /console-logs/level).
   const [logLevel, setLogLevel] = useState<string>('info');
   const [levelBusy, setLevelBusy] = useState(false);
+  // Display filters: what this view shows. They only filter, never change
+  // what the server records.
+  const [displayLevel, setDisplayLevel] = useState<DisplayLevel>('all');
+  const [range, setRange] = useState<ConsoleLogRange>('24h');
+  const [componentInput, setComponentInput] = useState('');
+  const [component, setComponent] = useState('');
+  const [nextCursor, setNextCursor] = useState('');
+  const [truncated, setTruncated] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [missed, setMissed] = useState(0);
   const seqRef = useRef(0);
+  const prependSeqRef = useRef(0);
+  const pausedRef = useRef(false);
+  useEffect(() => {
+    pausedRef.current = paused;
+  }, [paused]);
 
-  const adoptBuffer = (raw: unknown[]): void => {
+  const adoptBuffer = useCallback((raw: unknown[]) => {
     seqRef.current = 0;
     setEntries(raw.map((item) => toConsoleEntry(item as Record<string, unknown>, seqRef.current++)));
-  };
+  }, []);
+
+  const mergeBuffer = useCallback((raw: unknown[]) => {
+    const incoming = raw.map((item) =>
+      toConsoleEntry(item as Record<string, unknown>, seqRef.current++)
+    );
+    setEntries((prev) => {
+      if (prev.length === 0) return incoming;
+      const keys = new Set(prev.map(entryKey));
+      const fresh = incoming.filter((entry) => !keys.has(entryKey(entry)));
+      if (fresh.length === 0) return prev;
+      return [...prev, ...fresh]
+        .sort((a, b) => Date.parse(a.time) - Date.parse(b.time) || a.seq - b.seq)
+        .slice(-MAX_LINES);
+    });
+  }, []);
+
+  const loadHistory = useCallback(
+    async (opts: { cursor?: string; prepend?: boolean } = {}) => {
+      const params = {
+        level: displayLevel,
+        range,
+        component: component || undefined,
+        limit: 500,
+        cursor: opts.cursor,
+      };
+      if (opts.prepend) setLoadingMore(true);
+      else setLoadingHistory(true);
+      try {
+        const res = await consoleLogsApi.fetchLogs(params);
+        const raw = Array.isArray(res.logs) ? res.logs : [];
+        if (opts.prepend) {
+          // Older page: prepend, keeping unique (negative) sequence numbers.
+          const older = raw.map(
+            (item) =>
+              toConsoleEntry(item as unknown as Record<string, unknown>, --prependSeqRef.current)
+          );
+          setEntries((prev) => [...older, ...prev]);
+        } else {
+          adoptBuffer(raw);
+        }
+        setNextCursor(res.nextCursor ?? '');
+        setTruncated(Boolean(res.truncated));
+      } catch (err) {
+        const status = (err as { status?: number } | null)?.status;
+        if (status === 410) {
+          showNotification(t('console.history_reset'), 'info');
+          setNextCursor('');
+          setTruncated(false);
+        } else {
+          showNotification(
+            opts.prepend ? t('console.load_more_failed') : t('console.load_failed'),
+            'error'
+          );
+        }
+      } finally {
+        if (opts.prepend) setLoadingMore(false);
+        else setLoadingHistory(false);
+      }
+    },
+    [adoptBuffer, component, displayLevel, range, showNotification, t]
+  );
 
   const fetchLogLevel = async () => {
     try {
@@ -47,7 +144,7 @@ export function TerminalView() {
     } catch (err) {
       setLogLevel(prev);
       showNotification(
-        `Failed to set log level: ${err instanceof Error ? err.message : String(err)}`,
+        `${t('console.level_set_failed')}: ${err instanceof Error ? err.message : String(err)}`,
         'error'
       );
     } finally {
@@ -59,18 +156,47 @@ export function TerminalView() {
     try {
       await consoleLogsApi.clearLogs();
       setEntries([]);
-      showNotification('Console logs cleared', 'success');
+      setNextCursor('');
+      setTruncated(false);
+      showNotification(t('console.clear_success'), 'success');
     } catch (err) {
       showNotification(
-        `Failed to clear console logs: ${err instanceof Error ? err.message : String(err)}`,
+        `${t('console.clear_failed')}: ${err instanceof Error ? err.message : String(err)}`,
         'error'
       );
     }
   };
 
+  const handlePauseToggle = () => {
+    if (paused) {
+      // Resume: reload the latest page so lines missed while paused come back.
+      setPaused(false);
+      setMissed(0);
+      void loadHistory();
+    } else {
+      setPaused(true);
+    }
+  };
+
+  const handleLoadMore = () => {
+    if (!nextCursor || loadingMore) return;
+    void loadHistory({ cursor: nextCursor, prepend: true });
+  };
+
   useEffect(() => {
     fetchLogLevel();
   }, []);
+
+  // Debounce the component substring filter before refetching history.
+  useEffect(() => {
+    const timer = setTimeout(() => setComponent(componentInput.trim()), 500);
+    return () => clearTimeout(timer);
+  }, [componentInput]);
+
+  // Refetch file history whenever a display filter changes.
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,15 +247,23 @@ export function TerminalView() {
             }
 
             if (msg.type === 'init') {
-              adoptBuffer(Array.isArray(msg.entries) ? msg.entries : []);
+              // Merge, don't replace: the file history loaded above already
+              // holds older lines the buffer does not.
+              mergeBuffer(Array.isArray(msg.entries) ? msg.entries : []);
             } else if (msg.type === 'line') {
-              setEntries((prev) =>
-                [...prev, toConsoleEntry(msg.entry as Record<string, unknown>, seqRef.current++)].slice(
-                  -MAX_LINES
-                )
-              );
+              if (pausedRef.current) {
+                setMissed((count) => count + 1);
+              } else {
+                setEntries((prev) =>
+                  [...prev, toConsoleEntry(msg.entry as Record<string, unknown>, seqRef.current++)].slice(
+                    -MAX_LINES
+                  )
+                );
+              }
             } else if (msg.type === 'clear') {
               setEntries([]);
+              setNextCursor('');
+              setTruncated(false);
             }
           }
         }
@@ -148,14 +282,21 @@ export function TerminalView() {
       cancelled = true;
       controller?.abort();
     };
-  }, [apiBase, managementKey]);
+  }, [apiBase, managementKey, mergeBuffer]);
+
+  const visibleEntries = entries.filter((entry) => passesLevelThreshold(entry.level, displayLevel));
+
+  // Report the shown line count to the parent (Logs tab badge).
+  useEffect(() => {
+    onLineCountChange?.(visibleEntries.length);
+  }, [visibleEntries.length, onLineCountChange]);
 
   return (
     <div className={styles.cardWrapper}>
-      {/* Upper Level Bar */}
+      {/* Upper Level Bar: server level (records) vs display filters (views) */}
       <div className={styles.levelBar}>
         <label className={styles.levelLabel} htmlFor="console-log-level">
-          Level
+          {t('console.server_level')}
         </label>
         <select
           id="console-log-level"
@@ -170,9 +311,7 @@ export function TerminalView() {
             </option>
           ))}
         </select>
-        <span className={styles.levelHint}>
-          Applies immediately — lines below this level are not buffered.
-        </span>
+        <span className={styles.levelHint}>{t('console.server_level_hint')}</span>
 
         <Button
           size="sm"
@@ -185,8 +324,86 @@ export function TerminalView() {
         </Button>
       </div>
 
+      {/* Display filter bar: only affects what this view shows */}
+      <div className={styles.levelBar}>
+        <label className={styles.levelLabel} htmlFor="console-display-level">
+          {t('console.display_level')}
+        </label>
+        <select
+          id="console-display-level"
+          className={styles.levelSelect}
+          value={displayLevel}
+          onChange={(e) => setDisplayLevel(e.target.value as DisplayLevel)}
+        >
+          {DISPLAY_LEVELS.map((level) => (
+            <option key={level} value={level}>
+              {t(`console.display_level_${level}`)}
+            </option>
+          ))}
+        </select>
+
+        <label className={styles.levelLabel} htmlFor="console-range">
+          {t('console.range')}
+        </label>
+        <select
+          id="console-range"
+          className={styles.levelSelect}
+          value={range}
+          onChange={(e) => setRange(e.target.value as ConsoleLogRange)}
+        >
+          {RANGES.map((value) => (
+            <option key={value} value={value}>
+              {t(`console.range_${value}`)}
+            </option>
+          ))}
+        </select>
+
+        <label className={styles.levelLabel} htmlFor="console-component">
+          {t('console.component_filter')}
+        </label>
+        <input
+          id="console-component"
+          type="search"
+          className={styles.filterInput}
+          value={componentInput}
+          placeholder={t('console.component_placeholder')}
+          onChange={(e) => setComponentInput(e.target.value)}
+        />
+
+        <Button size="sm" variant="outline" onClick={handlePauseToggle}>
+          {paused ? t('console.resume') : t('console.pause')}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => void loadHistory()}
+          disabled={loadingHistory}
+        >
+          {t('console.refresh')}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleLoadMore}
+          disabled={!truncated || loadingMore || loadingHistory}
+        >
+          {loadingMore ? t('console.loading_more') : t('console.load_more')}
+        </Button>
+      </div>
+
+      {/* Status line */}
+      <div className={styles.levelBar}>
+        <span className={styles.levelHint}>
+          {t('console.status_lines', { count: visibleEntries.length })} · {t('console.range_' + range)} ·{' '}
+          {paused
+            ? t('console.status_paused', { missed })
+            : t('console.status_live')}{' '}
+          · {truncated ? t('console.status_more') : t('console.status_end')}
+        </span>
+      </div>
+
       {/* Stream Viewer Component */}
-      <ConsoleLogStream entries={entries} />
+      <ConsoleLogStream entries={visibleEntries} />
     </div>
   );
 }

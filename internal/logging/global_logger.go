@@ -228,18 +228,20 @@ func ConfigureLogOutput(cfg *config.Config) error {
 		protectedPath = filepath.Join(logDir, "main.log")
 		logWriter = &lumberjack.Logger{
 			Filename:   protectedPath,
-			MaxSize:    10,
-			MaxBackups: 0,
-			MaxAge:     0,
+			MaxSize:    50,
+			MaxBackups: 20,
+			MaxAge:     7,
 			Compress:   false,
 		}
 		log.SetOutput(logWriter)
+		startConsoleJSONLWriterLocked(logDir)
 	} else {
 		if logWriter != nil {
 			_ = logWriter.Close()
 			logWriter = nil
 		}
 		log.SetOutput(os.Stdout)
+		stopConsoleJSONLWriterLocked()
 	}
 
 	configureLogDirCleanerLocked(logDir, cfg.LogsMaxTotalSizeMB, protectedPath)
@@ -256,6 +258,7 @@ func closeLogOutputs() {
 		_ = logWriter.Close()
 		logWriter = nil
 	}
+	stopConsoleJSONLWriterLocked()
 	if ginInfoWriter != nil {
 		_ = ginInfoWriter.Close()
 		ginInfoWriter = nil

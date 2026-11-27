@@ -26,6 +26,27 @@ var aiAPIPrefixes = []string{
 	"/muse-code",
 }
 
+// internalDashboardReadPaths lists read-only management endpoints the dashboard
+// itself reads to render: the daily-usage poll (every 10s), the usage-history
+// poll, the console history fetch and the request-logs list poll. Logging
+// their access lines would make the console grow from being viewed — opening
+// a menu writes the menu's own data fetches into the log the console shows,
+// and the console-logs fetch even logs itself. Writes on these paths
+// (PUT/DELETE/POST) are still logged, as are all other management reads.
+var internalDashboardReadPaths = map[string]bool{
+	"/v0/management/console-logs":               true,
+	"/v0/management/console-logs/level":         true,
+	"/v0/management/daily-usage":                true,
+	"/v0/management/usage-history":              true,
+	"/v8/management/observability/request-logs": true,
+}
+
+// isInternalDashboardRead reports whether a request is a read the dashboard
+// performs for its own display, whose access line would only be noise.
+func isInternalDashboardRead(method, path string) bool {
+	return method == http.MethodGet && internalDashboardReadPaths[path]
+}
+
 const (
 	skipGinLogKey  = "__gin_skip_request_logging__"
 	creditsUsedKey = "__antigravity_credits_used__"
@@ -51,6 +72,12 @@ func GinLogrusLogger() gin.HandlerFunc {
 			raw = ""
 		}
 
+		// Dashboard self-reads (polls and history fetches) must not write an
+		// access line into the console they feed.
+		if isInternalDashboardRead(c.Request.Method, path) {
+			SkipGinRequestLogging(c)
+		}
+
 		// Only generate request ID for AI API paths
 		var requestID string
 		if isAIAPIPath(path) {
@@ -61,6 +88,9 @@ func GinLogrusLogger() gin.HandlerFunc {
 				requestID = generatedID
 				SetGinRequestID(c, requestID)
 				ctx := WithRequestID(c.Request.Context(), requestID)
+				// Handler start: queue + translation time is measured from
+				// here by usage sinks (request logs), not from executor start.
+				ctx = WithRequestStartTime(ctx, start)
 				c.Request = c.Request.WithContext(ctx)
 			}
 		}

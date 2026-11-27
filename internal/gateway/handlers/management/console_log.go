@@ -1,10 +1,12 @@
 package management
 
 import (
+	"errors"
 	"fmt"
 	"github.com/MoeForge/moego/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,17 +16,200 @@ import (
 
 const consolePingInterval = 25 * time.Second
 
-// GetConsoleLogs returns in-memory buffered console log entries.
+// GetConsoleLogs returns console log entries.
+//
+// Two sources, one shape:
+//   - File history (console.jsonl, durable across restarts) when logging to
+//     file is enabled and a history file exists. Query params: level (all /
+//     debug / info / warn / error threshold), range (1h / 24h / 7d / all),
+//     component (substring), limit (default 500, clamped to 2000), cursor
+//     (opaque page cursor). The response carries nextCursor + truncated in
+//     the body and in X-Console-Next-Cursor / X-Console-Truncated headers.
+//     Invalid queries are 400; a cursor whose history rotated away or was
+//     truncated is 410.
+//   - The in-memory ring buffer otherwise, with the same filters applied.
+//
+// The server log level (PUT /console-logs/level) is deliberately separate
+// from the display threshold here: changing what the server records is a
+// server-side decision, while level/range/component only filter what this
+// call returns.
 func (h *Handler) GetConsoleLogs(c *gin.Context) {
+	level := strings.ToLower(strings.TrimSpace(c.Query("level")))
+	if level == "" {
+		level = "all"
+	}
+	switch level {
+	case "all", "debug", "info", "warn", "error":
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid level: want all, debug, info, warn or error"})
+		return
+	}
+
+	rng := strings.ToLower(strings.TrimSpace(c.Query("range")))
+	if rng == "" {
+		rng = "24h"
+	}
+	var since time.Time
+	switch rng {
+	case "all":
+	case "1h":
+		since = time.Now().Add(-time.Hour)
+	case "24h":
+		since = time.Now().Add(-24 * time.Hour)
+	case "7d":
+		since = time.Now().Add(-7 * 24 * time.Hour)
+	default:
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid range: want 1h, 24h, 7d or all"})
+		return
+	}
+
+	limit := 500
+	if raw := strings.TrimSpace(c.Query("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid limit: want a non-negative integer"})
+			return
+		}
+		if parsed > 0 {
+			limit = parsed
+		}
+	}
+	if limit > 2000 {
+		limit = 2000
+	}
+
+	cursor := strings.TrimSpace(c.Query("cursor"))
+	component := strings.TrimSpace(c.Query("component"))
+
+	if h != nil && h.cfg != nil && h.cfg.LoggingToFile {
+		page, err := h.consoleLogsFromFile(level, since, component, limit, cursor)
+		if err == nil {
+			c.Header("X-Console-Next-Cursor", page.NextCursor)
+			c.Header("X-Console-Truncated", strconv.FormatBool(page.Truncated))
+			c.JSON(http.StatusOK, gin.H{
+				"success":    true,
+				"logs":       page.Entries,
+				"nextCursor": page.NextCursor,
+				"truncated":  page.Truncated,
+			})
+			return
+		}
+		if errors.Is(err, logging.ErrConsoleHistoryEmpty) {
+			// No history file yet: fall through to the live buffer below.
+		} else if errors.Is(err, logging.ErrConsoleHistoryStale) {
+			c.JSON(http.StatusGone, gin.H{"error": "console history changed since cursor was issued; reload from the latest page"})
+			return
+		} else if errors.Is(err, logging.ErrConsoleHistoryCursor) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": fmt.Sprintf("failed to read console history: %v", err)})
+			return
+		}
+	}
+
+	entries := logging.GetConsoleBuffer()
+	entries = filterConsoleBuffer(entries, level, since, component)
+	if len(entries) > limit {
+		entries = entries[len(entries)-limit:]
+	}
+	c.Header("X-Console-Next-Cursor", "")
+	c.Header("X-Console-Truncated", "false")
 	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"logs":    logging.GetConsoleBuffer(),
+		"success":    true,
+		"logs":       entries,
+		"nextCursor": "",
+		"truncated":  false,
 	})
 }
 
+// consoleLogsFromFile reads one history page from console.jsonl and maps it
+// onto the console buffer entry shape the UI already renders.
+func (h *Handler) consoleLogsFromFile(level string, since time.Time, component string, limit int, cursor string) (consoleFilePage, error) {
+	logDir := h.logDirectory()
+	if strings.TrimSpace(logDir) == "" {
+		return consoleFilePage{}, logging.ErrConsoleHistoryEmpty
+	}
+	page, err := logging.ReadConsoleHistory(logDir, logging.ConsoleHistoryQuery{
+		LevelThreshold: level,
+		Since:          since,
+		Component:      component,
+		Limit:          limit,
+		Cursor:         cursor,
+	})
+	if err != nil {
+		return consoleFilePage{}, err
+	}
+	entries := make([]logging.ConsoleEntry, 0, len(page.Entries))
+	for _, item := range page.Entries {
+		entries = append(entries, logging.ConsoleEntry{
+			Time:      logging.ConsoleEntryTime(item),
+			Level:     item.Level,
+			Line:      item.Message,
+			RequestID: item.CorrelationID,
+			Caller:    item.Caller,
+			Message:   item.Message,
+			Component: item.Component,
+		})
+	}
+	return consoleFilePage{Entries: entries, NextCursor: page.NextCursor, Truncated: page.Truncated}, nil
+}
+
+type consoleFilePage struct {
+	Entries    []logging.ConsoleEntry
+	NextCursor string
+	Truncated  bool
+}
+
+// filterConsoleBuffer applies the same level/range/component filters to
+// in-memory entries.
+func filterConsoleBuffer(entries []logging.ConsoleEntry, level string, since time.Time, component string) []logging.ConsoleEntry {
+	out := make([]logging.ConsoleEntry, 0, len(entries))
+	for _, entry := range entries {
+		if !consoleBufferLevelPass(entry.Level, level) {
+			continue
+		}
+		if !since.IsZero() && entry.Time.Before(since) {
+			continue
+		}
+		if component != "" {
+			componentName := entry.Component
+			if componentName == "" {
+				componentName = logging.ComponentFromCaller(entry.Caller)
+			}
+			if !strings.Contains(strings.ToLower(componentName), strings.ToLower(component)) {
+				continue
+			}
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+func consoleBufferLevelPass(level, threshold string) bool {
+	if threshold == "" || threshold == "all" {
+		return true
+	}
+	rank := map[string]int{"debug": 0, "info": 1, "warn": 2, "error": 3}
+	entryRank, ok := rank[strings.ToLower(strings.TrimSpace(level))]
+	if !ok {
+		return true
+	}
+	thresholdRank, ok := rank[threshold]
+	if !ok {
+		return true
+	}
+	return entryRank >= thresholdRank
+}
+
 // DeleteConsoleLogs clears all buffered console logs and notifies subscribers.
+// It also truncates the JSONL history file and removes its rotated siblings;
+// main.log is untouched (DELETE /logs owns that).
 func (h *Handler) DeleteConsoleLogs(c *gin.Context) {
 	logging.ClearConsoleBuffer()
+	if h != nil {
+		logging.ClearConsoleJSONL(h.logDirectory())
+	}
 	c.JSON(http.StatusOK, gin.H{"success": true})
 }
 

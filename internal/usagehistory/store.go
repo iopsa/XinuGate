@@ -93,6 +93,11 @@ type Store struct {
 	// still sees the row after a refresh, until the WIB day rolls over.
 	// Per-process only: a restart empties it.
 	streamRecent []UsageStreamEvent
+
+	// requestLogs holds the per-attempt request-log registry and flush
+	// queue (see request_logs.go). Guarded by requestLogsMu, never by mu.
+	requestLogsMu sync.Mutex
+	requestLogs   *requestLogState
 }
 
 var (
@@ -277,7 +282,10 @@ func (s *Store) initSqliteSchema() error {
 	CREATE INDEX IF NOT EXISTS idx_usage_history_model ON usage_history(model);
 	`
 	_, err := s.sqliteDB.Exec(schema)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.initRequestLogSchema()
 }
 
 func (s *Store) loadSqlite() {
@@ -451,16 +459,22 @@ func (s *Store) pruneLocked() {
 	}
 }
 
-// Flush persists the current rollup to SQLite or JSON disk file.
+// Flush persists the current rollup to SQLite or JSON disk file, and
+// persists queued request-log rows with their retention purge. Request logs
+// flush independently of bucket dirtiness: a flush with no bucket changes
+// still writes pending request rows.
 func (s *Store) Flush() error {
 	if s == nil {
 		return nil
 	}
+	// Request logs first, outside mu: their own mutex guards them, and a
+	// slow SQLite insert must not block bucket aggregation.
+	requestLogErr := s.flushRequestLogs()
 	s.mu.Lock()
 	s.pruneLocked()
 	if !s.dirty {
 		s.mu.Unlock()
-		return nil
+		return requestLogErr
 	}
 
 	if s.isSqlite && s.sqliteDB != nil {
@@ -501,14 +515,14 @@ func (s *Store) Flush() error {
 		}
 		s.dirty = false
 		s.mu.Unlock()
-		return nil
+		return requestLogErr
 	}
 
 	// JSON format flush
 	if s.path == "" {
 		s.dirty = false
 		s.mu.Unlock()
-		return nil
+		return requestLogErr
 	}
 
 	snap := snapshot{
@@ -533,7 +547,10 @@ func (s *Store) Flush() error {
 	if errWrite := os.WriteFile(tmp, data, 0o600); errWrite != nil {
 		return errWrite
 	}
-	return os.Rename(tmp, s.path)
+	if errRename := os.Rename(tmp, s.path); errRename != nil {
+		return errRename
+	}
+	return requestLogErr
 }
 
 // Clear removes all buckets in memory and persists the empty rollup.

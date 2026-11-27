@@ -59,7 +59,7 @@ function MoonIcon() {
 /**
  * Converts API errors into user-friendly English messages.
  */
-type RedirectState = { from?: { pathname?: string } };
+type RedirectState = { from?: { pathname?: string; search?: string } };
 
 function getLocalizedErrorMessage(error: unknown, t: (key: string) => string): string {
   const apiError = error as Partial<ApiError>;
@@ -156,8 +156,14 @@ export function LoginPage() {
           setAutoLoginSuccess(true);
           // Delay navigation so the success animation remains visible.
           setTimeout(() => {
-            const redirect = (location.state as RedirectState | null)?.from?.pathname || '/';
-            navigate(redirect, { replace: true });
+            // Return to the page the user came from, search included, so a
+            // refresh on e.g. /logs?tab=requests&id=... lands back on that
+            // exact view instead of the bare pathname.
+            const from = (location.state as RedirectState | null)?.from;
+            navigate(
+              { pathname: from?.pathname || '/', search: from?.search ?? '' },
+              { replace: true }
+            );
           }, 1500);
         } else {
           setApiBase(storedBase || detectedBase);
@@ -190,7 +196,10 @@ export function LoginPage() {
         rememberPassword,
       });
       showNotification(t('common.connected_status'), 'success');
-      navigate('/', { replace: true });
+      // Same as the auto-login path above: return to the page the user
+      // came from (search included) instead of always the dashboard.
+      const from = (location.state as RedirectState | null)?.from;
+      navigate({ pathname: from?.pathname || '/', search: from?.search ?? '' }, { replace: true });
     } catch (err: unknown) {
       const message = getLocalizedErrorMessage(err, t);
       setError(message);
@@ -201,6 +210,7 @@ export function LoginPage() {
   }, [
     apiBase,
     detectedBase,
+    location.state,
     login,
     managementKey,
     navigate,

@@ -14,6 +14,12 @@ export interface ConsoleEntry {
   line: string;
   /** Sequence number, so rows sharing a timestamp keep their arrival order. */
   seq: number;
+  /** XinuGate source file that emitted the line, e.g. "usage_helpers". */
+  component?: string;
+  /** Full inbound request ID the line belongs to, when any. */
+  correlationId?: string;
+  /** Source location as reported by the server, e.g. "server.go:123". */
+  caller?: string;
 }
 
 /** The raw SSE / REST payload, before display parsing. */
@@ -21,6 +27,24 @@ export interface RawConsoleEntry {
   time?: unknown;
   level?: unknown;
   line?: unknown;
+  component?: unknown;
+  request_id?: unknown;
+  caller?: unknown;
+}
+
+/** Display-level threshold: "all" keeps everything, otherwise the level and above. */
+export type DisplayLevel = 'all' | LogLevel;
+
+const LEVEL_RANK: Record<LogLevel, number> = {
+  debug: 0,
+  info: 1,
+  warn: 2,
+  error: 3,
+};
+
+export function passesLevelThreshold(level: LogLevel, threshold: DisplayLevel): boolean {
+  if (threshold === 'all') return true;
+  return LEVEL_RANK[level] >= LEVEL_RANK[threshold];
 }
 
 export interface LevelCounts {
@@ -43,7 +67,8 @@ const LEADING_TIMESTAMP_RE = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?\s
 const ANSI_RE = /\u001b\[[0-9;]*m/g;
 
 // CPA log prefix pattern: [YYYY-MM-DD HH:MM:SS] [reqID] [level] [caller:line] message
-const CPA_PREFIX_RE = /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s*\[[^\]]*\]\s*\[[^\]]*\](?:\s*\[[^\]]*\])?\s*/;
+const CPA_PREFIX_RE =
+  /^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s*\[[^\]]*\]\s*\[[^\]]*\](?:\s*\[[^\]]*\])?\s*/;
 
 const pad = (value: number, size = 2) => String(value).padStart(size, '0');
 
@@ -111,17 +136,23 @@ export function toConsoleEntry(
   receivedAt: number = Date.now()
 ): ConsoleEntry {
   const rawLine = typeof raw.line === 'string' ? raw.line : '';
-  const line = stripLogPrefix(stripAnsi(rawLine));
+  const line = compactAccessLine(stripLogPrefix(stripAnsi(rawLine)));
   const json = parseJsonLine(line);
   const serverTime = typeof raw.time === 'string' ? Date.parse(raw.time) : Number.NaN;
 
   return {
     time:
       json?.time ??
-      (Number.isNaN(serverTime) ? new Date(receivedAt).toISOString() : new Date(serverTime).toISOString()),
+      (Number.isNaN(serverTime)
+        ? new Date(receivedAt).toISOString()
+        : new Date(serverTime).toISOString()),
     level: coerceLevel(raw.level) ?? json?.level ?? levelFromText(line) ?? 'info',
     line,
     seq,
+    component: typeof raw.component === 'string' && raw.component ? raw.component : undefined,
+    correlationId:
+      typeof raw.request_id === 'string' && raw.request_id ? raw.request_id : undefined,
+    caller: typeof raw.caller === 'string' && raw.caller ? raw.caller : undefined,
   };
 }
 
@@ -138,7 +169,14 @@ export function countByLevel(entries: ConsoleEntry[]): LevelCounts {
 export function filterEntries(entries: ConsoleEntry[], query: string): ConsoleEntry[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return entries;
-  return entries.filter((entry) => entry.line.toLowerCase().includes(needle));
+  // Search the whole entry object, not just the rendered line: message,
+  // level, component, caller and correlation id all match.
+  return entries.filter((entry) =>
+    [entry.line, entry.level, entry.component ?? '', entry.caller ?? '', entry.correlationId ?? '']
+      .join(' ')
+      .toLowerCase()
+      .includes(needle)
+  );
 }
 
 /** HH:MM:SS.mmm — a burst of requests needs sub-second resolution to be readable. */
@@ -155,9 +193,32 @@ export function formatClock(iso: string): string {
  * prefix in front of the bracket are skipped rather than demanded absent.
  */
 export function splitTag(line: string): { tag: string; message: string } | null {
-  const withoutPrefix = stripLogPrefix(line).replace(LEADING_TIMESTAMP_RE, '').replace(PREFIX_RE, '').trimStart();
+  const withoutPrefix = stripLogPrefix(line)
+    .replace(LEADING_TIMESTAMP_RE, '')
+    .replace(PREFIX_RE, '')
+    .trimStart();
   const match = /^\[([^\]\s]+)\]\s?([\s\S]*)$/.exec(withoutPrefix);
   return match ? { tag: match[1], message: match[2] } : null;
+}
+
+/** Short correlation id for display: first 8 chars, ignoring the gin placeholder. */
+export function shortCorrelationId(correlationId?: string): string | null {
+  if (!correlationId || correlationId === '--------') return null;
+  return correlationId.slice(0, 8);
+}
+
+// Gin access lines arrive with printf-padded columns from the server
+// ("%3d | %13v | %15s | %-7s %q"), e.g. `200 |          26ms |       127.0.0.1
+// | GET     "/"`. The padding is part of the stored message, so it is
+// collapsed here at display time only: one space around each `|`, fields in
+// the same order with the same values. Anything after the quoted path
+// (` [credits]`, ` | <error>`) is kept verbatim. Non-gin lines pass through
+// unchanged.
+const GIN_ACCESS_RE = /^(\d{3}) \| +(\S+) \| +(\S+) \| +(\S+)\s+("[^"]*")(.*)$/;
+export function compactAccessLine(line: string): string {
+  const match = GIN_ACCESS_RE.exec(line);
+  if (!match) return line;
+  return `${match[1]} | ${match[2]} | ${match[3]} | ${match[4]} ${match[5]}${match[6]}`;
 }
 
 /** Export text, one row per line, timestamped like the on-screen gutter. */

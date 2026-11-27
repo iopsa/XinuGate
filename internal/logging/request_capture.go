@@ -151,15 +151,21 @@ func (a *deferredResponseAttempt) hasContent() bool {
 // and become no-ops after Close so asynchronous stream workers
 // cannot race with Finalize or leak into a reused Gin context.
 type DeferredAPICapture struct {
-	mu                   sync.Mutex
-	requests             []DeferredAPIRequest
-	requestBytes         int
-	attempts             []*deferredResponseAttempt
-	omittedAttempts      int
-	responseBytes        int
-	diagnostics          []string
-	diagnosticsTruncated bool
-	closed               bool
+	mu       sync.Mutex
+	requests []DeferredAPIRequest
+	// requestBodies retains the raw upstream request body bytes per attempt,
+	// in lockstep with requests, so request-log artifacts can store the
+	// provider request as structured JSON instead of the rendered text.
+	// Each entry is bounded by MaxDeferredAPIRequestBodyBytes in total.
+	requestBodies          [][]byte
+	requestBodiesTruncated []bool
+	requestBytes           int
+	attempts               []*deferredResponseAttempt
+	omittedAttempts        int
+	responseBytes          int
+	diagnostics            []string
+	diagnosticsTruncated   bool
+	closed                 bool
 }
 
 // NewDeferredAPICapture constructs a fresh request-scoped DeferredAPICapture.
@@ -176,6 +182,8 @@ func (c *DeferredAPICapture) Close() {
 	defer c.mu.Unlock()
 	c.closed = true
 	c.requests = nil
+	c.requestBodies = nil
+	c.requestBodiesTruncated = nil
 	c.requestBytes = 0
 	c.attempts = nil
 	c.omittedAttempts = 0
@@ -246,6 +254,8 @@ func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePendin
 			lastAttempt.requestBodyBytes = captureLength
 			fn := build(lastAttempt.index, capturedAt, capturedBody, bodyEmpty, bodyTruncated)
 			c.requests[len(c.requests)-1] = fn
+			c.requestBodies[len(c.requestBodies)-1] = bytes.Clone(capturedBody)
+			c.requestBodiesTruncated[len(c.requestBodiesTruncated)-1] = bodyTruncated
 			return fn, c.requestBytes, true, true
 		}
 	}
@@ -269,6 +279,8 @@ func (c *DeferredAPICapture) recordRequestWithReplace(body []byte, replacePendin
 	c.requestBytes += captureLength
 	fn := build(index, capturedAt, capturedBody, bodyEmpty, bodyTruncated)
 	c.requests = append(c.requests, fn)
+	c.requestBodies = append(c.requestBodies, bytes.Clone(capturedBody))
+	c.requestBodiesTruncated = append(c.requestBodiesTruncated, bodyTruncated)
 	c.startAttemptLocked(index, captureLength)
 	return fn, c.requestBytes, false, true
 }
@@ -569,6 +581,42 @@ func (c *DeferredAPICapture) AttemptCapturedAt(i int) time.Time {
 		return time.Time{}
 	}
 	return c.attempts[i].capturedAt
+}
+
+// RequestBodyBytes returns a copy of the raw upstream request body for the
+// given 0-based attempt, with its truncation flag. The third return reports
+// whether the attempt slot exists. Bodies are retained so request-log
+// artifacts can store structured provider requests.
+func (c *DeferredAPICapture) RequestBodyBytes(i int) ([]byte, bool, bool) {
+	if c == nil {
+		return nil, false, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if i < 0 || i >= len(c.requestBodies) {
+		return nil, false, false
+	}
+	truncated := false
+	if i < len(c.requestBodiesTruncated) {
+		truncated = c.requestBodiesTruncated[i]
+	}
+	return bytes.Clone(c.requestBodies[i]), truncated, true
+}
+
+// ResponseBodyBytes returns a copy of the raw upstream response body for
+// the given 0-based attempt, with its truncation flag and the upstream HTTP
+// status. The last return reports whether the attempt slot exists.
+func (c *DeferredAPICapture) ResponseBodyBytes(i int) ([]byte, bool, int, bool) {
+	if c == nil {
+		return nil, false, 0, false
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if i < 0 || i >= len(c.attempts) || c.attempts[i] == nil {
+		return nil, false, 0, false
+	}
+	attempt := c.attempts[i]
+	return bytes.Clone(attempt.body), attempt.bodyTruncated, attempt.status, true
 }
 
 // AttemptBodyStats returns the captured body length, slice capacity, and truncation flag for the given 0-based attempt slot.

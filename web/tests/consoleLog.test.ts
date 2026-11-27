@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  compactAccessLine,
   countByLevel,
   downloadFilename,
   filterEntries,
   formatClock,
+  passesLevelThreshold,
+  shortCorrelationId,
   splitTag,
   stripAnsi,
   toConsoleEntry,
@@ -101,9 +104,10 @@ describe('toConsoleEntry', () => {
   });
 
   it('strips redundant CPA log prefix [timestamp] [reqID] [level] [caller]', () => {
-    const raw = '[2026-11-05 19:13:34] [00000016] [info ] [gin_logger.go:103] 200 |        4.992s |       127.0.0.1 | POST    "/v1/chat/completions"';
+    const raw =
+      '[2026-11-05 19:13:34] [00000016] [info ] [gin_logger.go:103] 200 |        4.992s |       127.0.0.1 | POST    "/v1/chat/completions"';
     const parsed = entry({ line: raw });
-    expect(parsed.line).toBe('200 |        4.992s |       127.0.0.1 | POST    "/v1/chat/completions"');
+    expect(parsed.line).toBe('200 | 4.992s | 127.0.0.1 | POST "/v1/chat/completions"');
   });
 });
 
@@ -173,8 +177,16 @@ describe('splitTag', () => {
 describe('toPlainText', () => {
   it('exports one timestamped, levelled row per line', () => {
     const rows = [
-      toConsoleEntry({ level: 'info', line: 'INF [usage] logged' }, 0, Date.parse('2026-10-03T07:08:09.045Z')),
-      toConsoleEntry({ level: 'error', line: 'ERR [chat] boom' }, 1, Date.parse('2026-10-03T07:08:09.046Z')),
+      toConsoleEntry(
+        { level: 'info', line: 'INF [usage] logged' },
+        0,
+        Date.parse('2026-10-03T07:08:09.045Z')
+      ),
+      toConsoleEntry(
+        { level: 'error', line: 'ERR [chat] boom' },
+        1,
+        Date.parse('2026-10-03T07:08:09.046Z')
+      ),
     ];
     expect(toPlainText(rows)).toBe(
       '07:08:09.045 INFO INF [usage] logged\n07:08:09.046 ERROR ERR [chat] boom'
@@ -197,5 +209,98 @@ describe('downloadFilename', () => {
     expect(downloadFilename(new Date(2026, 9, 3, 7, 8, 9))).toBe(
       'xroute-console-20261003-070809.log'
     );
+  });
+});
+
+describe('toConsoleEntry component fields', () => {
+  it('carries component, correlation id and caller from the server payload', () => {
+    const parsed = entry({
+      level: 'info',
+      line: 'hello',
+      component: 'usage_helpers',
+      request_id: 'req-123',
+      caller: 'usage_helpers.go:42',
+    });
+    expect(parsed.component).toBe('usage_helpers');
+    expect(parsed.correlationId).toBe('req-123');
+    expect(parsed.caller).toBe('usage_helpers.go:42');
+  });
+
+  it('leaves the fields undefined when the server sends none', () => {
+    const parsed = entry({ line: 'hello' });
+    expect(parsed.component).toBeUndefined();
+    expect(parsed.correlationId).toBeUndefined();
+    expect(parsed.caller).toBeUndefined();
+  });
+});
+
+describe('filterEntries whole-entry search', () => {
+  it('matches component, caller and correlation id, not just the line', () => {
+    const rows = [
+      entry({ line: 'something happened', component: 'usage_helpers', request_id: 'req-abc' }, 0),
+      entry({ line: 'other thing', component: 'server', caller: 'server.go:9' }, 1),
+    ];
+    expect(filterEntries(rows, 'usage_helpers')).toHaveLength(1);
+    expect(filterEntries(rows, 'req-abc')).toHaveLength(1);
+    expect(filterEntries(rows, 'server.go')).toHaveLength(1);
+    expect(filterEntries(rows, 'error')).toHaveLength(0);
+  });
+});
+
+describe('passesLevelThreshold', () => {
+  it('keeps the threshold level and above', () => {
+    expect(passesLevelThreshold('error', 'warn')).toBe(true);
+    expect(passesLevelThreshold('warn', 'warn')).toBe(true);
+    expect(passesLevelThreshold('info', 'warn')).toBe(false);
+    expect(passesLevelThreshold('debug', 'all')).toBe(true);
+    expect(passesLevelThreshold('debug', 'debug')).toBe(true);
+  });
+});
+
+describe('shortCorrelationId', () => {
+  it('shows the first 8 characters of a real correlation id', () => {
+    expect(shortCorrelationId('a1b2c3d4e5f6')).toBe('a1b2c3d4');
+  });
+
+  it('hides the gin placeholder and empty ids', () => {
+    expect(shortCorrelationId('--------')).toBeNull();
+    expect(shortCorrelationId('')).toBeNull();
+    expect(shortCorrelationId(undefined)).toBeNull();
+  });
+});
+
+describe('compactAccessLine', () => {
+  it('collapses padded gin access columns to single spaces', () => {
+    expect(compactAccessLine('200 |     26ms |    127.0.0.1 | GET    "/"')).toBe(
+      '200 | 26ms | 127.0.0.1 | GET "/"'
+    );
+    expect(
+      compactAccessLine('200 |     0s |    127.0.0.1 | GET    "/v0/management/daily-usage"')
+    ).toBe('200 | 0s | 127.0.0.1 | GET "/v0/management/daily-usage"');
+    expect(
+      compactAccessLine('400 |     1.113s |    127.0.0.1 | POST   "/v1/chat/completions"')
+    ).toBe('400 | 1.113s | 127.0.0.1 | POST "/v1/chat/completions"');
+  });
+
+  it('keeps suffixes after the quoted path verbatim', () => {
+    expect(compactAccessLine('200 | 1ms | 127.0.0.1 | GET "/v1/models" [credits]')).toBe(
+      '200 | 1ms | 127.0.0.1 | GET "/v1/models" [credits]'
+    );
+    expect(
+      compactAccessLine('500 | 2s | 127.0.0.1 | POST "/v1/chat/completions" | upstream timeout')
+    ).toBe('500 | 2s | 127.0.0.1 | POST "/v1/chat/completions" | upstream timeout');
+  });
+
+  it('leaves non-gin lines unchanged', () => {
+    expect(compactAccessLine('model catalog refresh failed; keeping last valid catalog')).toBe(
+      'model catalog refresh failed; keeping last valid catalog'
+    );
+    expect(compactAccessLine('[DB] WAL passive checkpoint')).toBe('[DB] WAL passive checkpoint');
+    expect(compactAccessLine('')).toBe('');
+  });
+
+  it('compacts gin lines through toConsoleEntry', () => {
+    const row = entry({ line: '200 |     0s |    127.0.0.1 | GET    "/v0/management/config"' });
+    expect(row.line).toBe('200 | 0s | 127.0.0.1 | GET "/v0/management/config"');
   });
 });

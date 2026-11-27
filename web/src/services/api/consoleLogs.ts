@@ -3,6 +3,8 @@ import { computeApiUrl } from '@/utils/connection';
 
 export type ConsoleLogLevel = 'debug' | 'info' | 'warn' | 'error';
 
+export type ConsoleLogRange = '1h' | '24h' | '7d' | 'all';
+
 export interface ConsoleLogEntry {
   time: string;
   level: ConsoleLogLevel;
@@ -10,11 +12,14 @@ export interface ConsoleLogEntry {
   request_id?: string;
   caller?: string;
   message?: string;
+  component?: string;
 }
 
 export interface ConsoleLogsResponse {
   success: boolean;
   logs: ConsoleLogEntry[];
+  nextCursor?: string;
+  truncated?: boolean;
 }
 
 export interface ConsoleLogLevelResponse {
@@ -22,8 +27,30 @@ export interface ConsoleLogLevelResponse {
   level: string;
 }
 
+export interface FetchConsoleLogsParams {
+  /** Display threshold: all/debug/info/warn/error. Server-side filter. */
+  level?: string;
+  /** Time range: 1h/24h/7d/all. Server-side filter. */
+  range?: ConsoleLogRange;
+  /** Component substring. Server-side filter. */
+  component?: string;
+  /** Page size. Server clamps to 2000. */
+  limit?: number;
+  /** Opaque cursor from a previous page for older entries. */
+  cursor?: string;
+}
+
 export const consoleLogsApi = {
-  fetchLogs: (): Promise<ConsoleLogsResponse> => apiClient.get('/console-logs'),
+  fetchLogs: (params: FetchConsoleLogsParams = {}): Promise<ConsoleLogsResponse> => {
+    const query = new URLSearchParams();
+    if (params.level) query.set('level', params.level);
+    if (params.range) query.set('range', params.range);
+    if (params.component) query.set('component', params.component);
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.toString();
+    return apiClient.get(`/console-logs${suffix ? `?${suffix}` : ''}`);
+  },
 
   clearLogs: (): Promise<{ success: boolean }> => apiClient.delete('/console-logs'),
 

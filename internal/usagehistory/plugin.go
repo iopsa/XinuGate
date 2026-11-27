@@ -17,11 +17,17 @@ func init() {
 
 // HandleUsage is invoked for every completed request. Records are ignored when
 // the history store is not configured.
-func (p *plugin) HandleUsage(_ context.Context, record coreusage.Record) {
+func (p *plugin) HandleUsage(ctx context.Context, record coreusage.Record) {
 	store := Global()
 	if store == nil {
 		return
 	}
+
+	// One durable request-log row per attempt, pending until the gateway
+	// middleware finalizes it with the client status (or the flush
+	// sweeper completes it from the record alone). The registry is keyed
+	// by TraceID so retries of one inbound request group together.
+	store.AddRequestLogPending(BuildRequestLogFromRecord(ctx, record))
 
 	detail := coreusage.EnsureTokenBreakdownForProvider(record.Detail, record.Provider, record.ExecutorType)
 	breakdown := detail.TokenBreakdown

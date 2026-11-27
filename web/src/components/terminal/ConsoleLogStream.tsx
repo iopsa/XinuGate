@@ -1,11 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  IconArrowDown,
-  IconCopy,
-  IconDownload,
-  IconSearch,
-  IconX,
-} from '@/components/ui/icons';
+import { useTranslation } from 'react-i18next';
+import { IconArrowDown, IconCopy, IconDownload, IconSearch, IconX } from '@/components/ui/icons';
 import { Button } from '@/components/ui/Button';
 import { useNotificationStore } from '@/stores';
 import {
@@ -13,6 +8,7 @@ import {
   downloadFilename,
   filterEntries,
   formatClock,
+  shortCorrelationId,
   splitTag,
   toPlainText,
   type ConsoleEntry,
@@ -29,6 +25,7 @@ interface Props {
 const LEVEL_ORDER: LogLevel[] = ['error', 'warn', 'info', 'debug'];
 
 export function ConsoleLogStream({ entries }: Props) {
+  const { t } = useTranslation();
   const { showNotification } = useNotificationStore();
 
   const LEVEL_META: Record<
@@ -113,6 +110,17 @@ export function ConsoleLogStream({ entries }: Props) {
     }
   };
 
+  const copyLine = async (entry: ConsoleEntry) => {
+    try {
+      const success = await copyToClipboard(toPlainText([entry]));
+      if (success) {
+        showNotification(t('console.copied_line'), 'success');
+      }
+    } catch {
+      showNotification('Clipboard is unavailable in this browser', 'error');
+    }
+  };
+
   const downloadVisible = () => {
     const text = toPlainText(visible);
     const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -157,9 +165,7 @@ export function ConsoleLogStream({ entries }: Props) {
                 aria-pressed={!muted}
                 title={muted ? `Show ${meta.label} lines` : `Hide ${meta.label} lines`}
                 onClick={() => toggleLevel(level)}
-                className={`${styles.chipButton} ${meta.chipClass} ${
-                  muted ? styles.muted : ''
-                }`}
+                className={`${styles.chipButton} ${meta.chipClass} ${muted ? styles.muted : ''}`}
               >
                 <span className={`${styles.chipDot} ${meta.dotClass}`} />
                 {meta.label}
@@ -231,11 +237,7 @@ export function ConsoleLogStream({ entries }: Props) {
       </div>
 
       {/* Viewport */}
-      <div
-        ref={viewportRef}
-        onScroll={handleScroll}
-        className={styles.viewport}
-      >
+      <div ref={viewportRef} onScroll={handleScroll} className={styles.viewport}>
         {entries.length === 0 ? (
           <div className={styles.emptyState}>
             <p className={styles.emptyTitle}>No console output yet</p>
@@ -271,22 +273,42 @@ export function ConsoleLogStream({ entries }: Props) {
             {visible.map((entry) => {
               const meta = LEVEL_META[entry.level];
               const parts = splitTag(entry.line);
+              const cid = shortCorrelationId(entry.correlationId);
               return (
-                <div key={entry.seq} className={styles.rowItem}>
+                <div key={entry.seq} className={`${styles.rowItem} ${wrap ? styles.rowWrap : ''}`}>
                   <time className={styles.rowTime}>{formatClock(entry.time)}</time>
-                  <span className={`${styles.rowLevel} ${meta.textClass}`}>{meta.label}</span>
+                  <span className={`${styles.rowLevelBadge} ${meta.chipClass}`}>{meta.label}</span>
                   <span
                     className={`${styles.rowMessage} ${
                       wrap ? styles.wrap : styles.nowrap
                     } ${meta.textClass}`}
+                    title={
+                      entry.component
+                        ? `component: ${entry.component}${entry.caller ? ` · ${entry.caller}` : ''}`
+                        : undefined
+                    }
                   >
                     {parts ? (
                       <>
                         <span className={styles.rowTag}>[{parts.tag}]</span>{' '}
                       </>
+                    ) : entry.component ? (
+                      <>
+                        <span className={styles.rowTag}>[{entry.component}]</span>{' '}
+                      </>
                     ) : null}
                     {parts?.message ?? entry.line}
                   </span>
+                  {cid ? <span className={styles.rowCid}>cid:{cid}</span> : null}
+                  <button
+                    type="button"
+                    className={styles.rowCopy}
+                    title={t('console.copy_line')}
+                    aria-label={t('console.copy_line')}
+                    onClick={() => void copyLine(entry)}
+                  >
+                    <IconCopy size={12} />
+                  </button>
                 </div>
               );
             })}

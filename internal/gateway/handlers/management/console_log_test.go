@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -176,5 +178,143 @@ func TestStreamConsoleLogsInitialBuffer(t *testing.T) {
 	body := rec.Body.String()
 	if !bytes.Contains([]byte(body), []byte("stream-test-1")) {
 		t.Fatalf("expected stream to contain initial buffer with stream-test-1, got body: %s", body)
+	}
+}
+
+func TestGetConsoleLogsQueryParams(t *testing.T) {
+	logging.RegisterConsoleLogHook()
+	logging.ClearConsoleBuffer()
+
+	dir := t.TempDir()
+	cfg := &config.Config{}
+	cfg.LoggingToFile = true
+	h := NewHandlerWithoutConfigFilePath(cfg, nil)
+	h.SetLogDirectory(dir)
+
+	// Seed a JSONL history file: 6 info + 2 error rows, two components.
+	now := time.Now()
+	writeTestConsoleJSONL(t, dir, now)
+
+	get := func(query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/console-logs"+query, nil)
+		h.GetConsoleLogs(c)
+		return rec
+	}
+
+	decode := func(t *testing.T, rec *httptest.ResponseRecorder) consoleLogsTestResponse {
+		t.Helper()
+		var resp consoleLogsTestResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode: %v (body %s)", err, rec.Body.String())
+		}
+		return resp
+	}
+
+	// Default: range 24h, limit 500 -> all 8 rows, chronological.
+	rec := get("")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("default status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	if resp := decode(t, rec); len(resp.Logs) != 8 {
+		t.Fatalf("default rows = %d, want 8", len(resp.Logs))
+	} else if resp.Logs[0].Level == "" {
+		t.Fatal("expected level on rows")
+	}
+
+	// Level threshold error -> 2 rows.
+	rec = get("?level=error")
+	if resp := decode(t, rec); len(resp.Logs) != 2 {
+		t.Fatalf("error rows = %d, want 2", len(resp.Logs))
+	}
+
+	// Component substring.
+	rec = get("?component=server")
+	if resp := decode(t, rec); len(resp.Logs) != 3 {
+		t.Fatalf("server rows = %d, want 3", len(resp.Logs))
+	}
+
+	// Limit + cursor paging: 3 + 3 + 2, no duplicates.
+	rec = get("?limit=3")
+	resp := decode(t, rec)
+	if len(resp.Logs) != 3 || !resp.Truncated || resp.NextCursor == "" {
+		t.Fatalf("page1 = %+v", resp)
+	}
+	if rec.Header().Get("X-Console-Truncated") != "true" {
+		t.Fatalf("missing X-Console-Truncated header: %q", rec.Header().Get("X-Console-Truncated"))
+	}
+	seen := map[string]bool{}
+	for _, l := range resp.Logs {
+		seen[l.Line] = true
+	}
+	for page := 2; page <= 3; page++ {
+		rec = get("?limit=3&cursor=" + resp.NextCursor)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("page %d status = %d", page, rec.Code)
+		}
+		resp = decode(t, rec)
+		for _, l := range resp.Logs {
+			if seen[l.Line] {
+				t.Fatalf("duplicate line %q on page %d", l.Line, page)
+			}
+			seen[l.Line] = true
+		}
+	}
+	if len(seen) != 8 {
+		t.Fatalf("total unique rows = %d, want 8", len(seen))
+	}
+
+	// Invalid queries are 400.
+	for _, q := range []string{"?level=verbose", "?range=30d", "?limit=abc", "?limit=-1", "?cursor=!!!not-base64!!!"} {
+		if rec := get(q); rec.Code != http.StatusBadRequest {
+			t.Fatalf("query %q status = %d, want 400 (body %s)", q, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Stale cursor after truncation is 410.
+	rec = get("?limit=3")
+	resp = decode(t, rec)
+	if err := os.Truncate(filepath.Join(dir, "console.jsonl"), 0); err != nil {
+		t.Fatalf("truncate: %v", err)
+	}
+	if rec := get("?limit=3&cursor=" + resp.NextCursor); rec.Code != http.StatusGone {
+		t.Fatalf("stale cursor status = %d, want 410", rec.Code)
+	}
+}
+
+type consoleLogsTestResponse struct {
+	Success    bool                   `json:"success"`
+	Logs       []logging.ConsoleEntry `json:"logs"`
+	NextCursor string                 `json:"nextCursor"`
+	Truncated  bool                   `json:"truncated"`
+}
+
+func writeTestConsoleJSONL(t *testing.T, dir string, now time.Time) {
+	t.Helper()
+	entries := []logging.ConsoleJSONLEntry{
+		{Timestamp: now.Add(-50 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "server", Message: "seed-0"},
+		{Timestamp: now.Add(-40 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "usage_helpers", Message: "seed-1"},
+		{Timestamp: now.Add(-30 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "error", Component: "server", Message: "seed-2"},
+		{Timestamp: now.Add(-20 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "usage_helpers", Message: "seed-3"},
+		{Timestamp: now.Add(-10 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "server", Message: "seed-4"},
+		{Timestamp: now.Add(-9 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "usage_helpers", Message: "seed-5"},
+		{Timestamp: now.Add(-8 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "error", Component: "usage_helpers", Message: "seed-6"},
+		{Timestamp: now.Add(-7 * time.Minute).UTC().Format(time.RFC3339Nano), Level: "info", Component: "usage_helpers", Message: "seed-7"},
+	}
+	path := filepath.Join(dir, "console.jsonl")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	defer f.Close()
+	for _, entry := range entries {
+		data, err := json.Marshal(entry)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
+		if _, err := f.Write(append(data, '\n')); err != nil {
+			t.Fatalf("write: %v", err)
+		}
 	}
 }

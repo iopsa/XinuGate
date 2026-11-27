@@ -19,11 +19,17 @@ import (
 	"xinugate/internal/httpwire"
 	"xinugate/internal/interfaces"
 	"xinugate/internal/logging"
+	"xinugate/internal/usagehistory"
 )
 
 const requestBodyOverrideContextKey = "REQUEST_BODY_OVERRIDE"
 const responseBodyOverrideContextKey = "RESPONSE_BODY_OVERRIDE"
 const websocketTimelineOverrideContextKey = "WEBSOCKET_TIMELINE_OVERRIDE"
+
+// requestLogArtifactTeeCap bounds the client-response bytes retained for a
+// request-log artifact (1 MiB, the single-body cap). Streaming responses
+// are truncated at this cap; the artifact records the truncation.
+const requestLogArtifactTeeCap = 1 << 20
 
 // RequestInfo holds essential details of an incoming HTTP request for logging purposes.
 type RequestInfo struct {
@@ -56,6 +62,15 @@ type ResponseWriterWrapper struct {
 	panicked            bool                        // panicked records whether a handler panicked (even after committing a 2xx response).
 	finalized           bool                        // finalized prevents post-Finalize writes (e.g. outer recovery) from reopening stream writers.
 	firstChunkTimestamp time.Time                   // firstChunkTimestamp captures TTFB for streaming responses.
+	// artifactTee retains the first requestLogArtifactTeeCap bytes of the
+	// client response body for the request-log artifact, for AI-API
+	// requests only (nil otherwise). It is independent of shouldBufferResponseBody:
+	// successful responses with request logging disabled are otherwise not
+	// buffered at all. firstWriteTimestamp records the first client write
+	// for the client TTFT (non-streaming requests have no first chunk).
+	artifactTee          *bytes.Buffer
+	artifactTeeTruncated bool
+	firstWriteTimestamp  time.Time
 }
 
 // NewResponseWriterWrapper creates and initializes a new ResponseWriterWrapper.
@@ -106,6 +121,10 @@ func (w *ResponseWriterWrapper) Write(data []byte) (int, error) {
 
 	// CRITICAL: Write to client first (zero latency)
 	n, err := w.ResponseWriter.Write(data)
+
+	// THEN: tee the client response for the request-log artifact (bounded,
+	// AI-API requests only; never blocks the client).
+	w.teeArtifactResponse(data)
 
 	// THEN: Handle logging based on response type
 	if w.isStreaming && w.chunkChannel != nil {
@@ -194,6 +213,10 @@ func (w *ResponseWriterWrapper) WriteString(data string) (int, error) {
 
 	// CRITICAL: Write to client first (zero latency)
 	n, err := w.ResponseWriter.WriteString(data)
+
+	// THEN: tee the client response for the request-log artifact (bounded,
+	// AI-API requests only; never blocks the client).
+	w.teeArtifactResponse([]byte(data))
 
 	// THEN: Capture for logging
 	if w.isStreaming && w.chunkChannel != nil {
@@ -362,6 +385,170 @@ func (w *ResponseWriterWrapper) processStreamingChunks(done chan struct{}, chunk
 	}
 }
 
+// teeArtifactResponse retains response bytes for the request-log artifact.
+// It activates only for AI-API requests (a request ID is present in the
+// request context, attached by GinLogrusLogger for AI-API paths only) and
+// stops at requestLogArtifactTeeCap. The client write already happened, so
+// this never adds latency to the response.
+func (w *ResponseWriterWrapper) teeArtifactResponse(data []byte) {
+	if w == nil || len(data) == 0 {
+		return
+	}
+	if w.firstWriteTimestamp.IsZero() {
+		w.firstWriteTimestamp = time.Now()
+	}
+	if w.artifactTee == nil {
+		if w.ginContext == nil || w.ginContext.Request == nil ||
+			logging.GetRequestID(w.ginContext.Request.Context()) == "" {
+			return
+		}
+		w.artifactTee = &bytes.Buffer{}
+	}
+	if w.artifactTee.Len() >= requestLogArtifactTeeCap {
+		w.artifactTeeTruncated = true
+		return
+	}
+	remaining := requestLogArtifactTeeCap - w.artifactTee.Len()
+	if len(data) > remaining {
+		w.artifactTee.Write(data[:remaining])
+		w.artifactTeeTruncated = true
+		return
+	}
+	w.artifactTee.Write(data)
+}
+
+// artifactResponseBody returns a copy of the tee'd client response body.
+func (w *ResponseWriterWrapper) artifactResponseBody() []byte {
+	if w == nil || w.artifactTee == nil || w.artifactTee.Len() == 0 {
+		return nil
+	}
+	return bytes.Clone(w.artifactTee.Bytes())
+}
+
+// finalizeRequestLog completes the pending request-log rows for this
+// inbound request with the true client status and the raw bodies for the
+// artifact. It runs at the top of Finalize, before the deferred capture is
+// closed and before any early return, because request logs are independent
+// of the file request logger. The wire status is used as-is: Fail.StatusCode
+// is the mapped upstream-error result, not the status sent to the client.
+//
+// Ordering: usage records arrive through an async dispatcher, so the rows
+// may not exist yet when this runs; FinalizePendingRequestLogs retains the
+// finalization in that case and the rows complete when they land.
+func (w *ResponseWriterWrapper) finalizeRequestLog(c *gin.Context) {
+	if w == nil || c == nil || c.Request == nil {
+		return
+	}
+	traceID := logging.GetRequestID(c.Request.Context())
+	if traceID == "" {
+		return
+	}
+	store := usagehistory.Global()
+	if store == nil {
+		return
+	}
+	status := w.statusCode
+	if status == 0 {
+		if statusWriter, ok := w.ResponseWriter.(interface{ Status() int }); ok && statusWriter != nil {
+			status = statusWriter.Status()
+		} else {
+			status = http.StatusOK
+		}
+	}
+	var ttftClientMS int64
+	if start, ok := logging.RequestStartTimeFromContext(c.Request.Context()); ok {
+		first := w.firstChunkTimestamp
+		if first.IsZero() {
+			first = w.firstWriteTimestamp
+		}
+		if !first.IsZero() && !first.Before(start) {
+			ttftClientMS = first.Sub(start).Milliseconds()
+		}
+	}
+	fin := usagehistory.RequestLogFinalize{
+		Method:       c.Request.Method,
+		Path:         c.Request.URL.Path,
+		Status:       status,
+		TTFTClientMS: ttftClientMS,
+		ArtifactInput: &usagehistory.RequestLogArtifactInput{
+			ClientRequestBody:  w.extractRequestBody(c),
+			ClientResponseBody: w.artifactResponseBody(),
+			Upstream:           w.collectRequestLogUpstreamAttempts(c, status),
+			PipelineError:      w.collectRequestLogPipelineError(c),
+		},
+	}
+	store.FinalizePendingRequestLogs(traceID, fin)
+}
+
+// collectRequestLogUpstreamAttempts gathers per-attempt upstream bodies.
+// With request logging disabled the deferred capture holds the raw bodies;
+// with it enabled the rendered API request/response sections are used as a
+// single attempt (the file request log keeps the complete per-attempt
+// detail in that mode).
+func (w *ResponseWriterWrapper) collectRequestLogUpstreamAttempts(c *gin.Context, status int) []usagehistory.RequestLogUpstreamAttempt {
+	capture := w.deferredAPICapture
+	if capture == nil && c != nil && c.Request != nil {
+		capture = logging.DeferredAPICaptureFromContext(c.Request.Context())
+	}
+	if capture == nil {
+		if value, exists := c.Get(logging.DeferredAPIResponseContextKey); exists {
+			capture, _ = value.(*logging.DeferredAPICapture)
+		}
+	}
+	if capture != nil && capture.AttemptCount() > 0 {
+		attempts := make([]usagehistory.RequestLogUpstreamAttempt, 0, capture.AttemptCount())
+		for i := 0; i < capture.AttemptCount(); i++ {
+			reqBody, _, _ := capture.RequestBodyBytes(i)
+			respBody, _, respStatus, _ := capture.ResponseBodyBytes(i)
+			attempts = append(attempts, usagehistory.RequestLogUpstreamAttempt{
+				Status:       respStatus,
+				RequestBody:  reqBody,
+				ResponseBody: respBody,
+			})
+		}
+		return attempts
+	}
+	reqBody := w.extractAPIRequest(c)
+	respBody := w.extractAPIResponse(c)
+	if len(reqBody) == 0 && len(respBody) == 0 {
+		return nil
+	}
+	return []usagehistory.RequestLogUpstreamAttempt{{
+		Status:       status,
+		RequestBody:  reqBody,
+		ResponseBody: respBody,
+	}}
+}
+
+// collectRequestLogPipelineError renders the pipeline/diagnostics error
+// messages (API response errors plus deferred capture diagnostics) as one
+// text block for the artifact's pipeline error section.
+func (w *ResponseWriterWrapper) collectRequestLogPipelineError(c *gin.Context) string {
+	var messages []string
+	for _, errMsg := range extractAPIResponseErrors(c) {
+		if errMsg != nil && errMsg.Error != nil {
+			messages = append(messages, errMsg.Error.Error())
+		}
+	}
+	capture := w.deferredAPICapture
+	if capture == nil && c != nil {
+		if value, exists := c.Get(logging.DeferredAPIResponseContextKey); exists {
+			capture, _ = value.(*logging.DeferredAPICapture)
+		}
+	}
+	if capture != nil {
+		for _, errMsg := range capture.ResponseDiagnostics() {
+			if errMsg != nil && errMsg.Error != nil {
+				messages = append(messages, errMsg.Error.Error())
+			}
+		}
+	}
+	if len(messages) == 0 {
+		return ""
+	}
+	return strings.Join(messages, "\n")
+}
+
 // Finalize completes the logging process for the request and response.
 // For streaming responses, it closes the chunk channel and the stream writer.
 // For non-streaming responses, it logs the complete request and response details,
@@ -371,6 +558,10 @@ func (w *ResponseWriterWrapper) Finalize(c *gin.Context) error {
 		return nil
 	}
 	w.finalized = true
+	// Request-log finalization first: it needs the deferred capture alive
+	// (closed by the defer below) and must run even when the file request
+	// logger is disabled or Finalize returns early below.
+	w.finalizeRequestLog(c)
 	if w.requestInfo != nil && w.requestInfo.deferredBodyCapture != nil {
 		defer w.requestInfo.deferredBodyCapture.Cleanup()
 	}
