@@ -302,7 +302,7 @@ func TestRequestLogsFilters(t *testing.T) {
 func TestRequestLogsPurgeDeletesRowsAndArtifacts(t *testing.T) {
 	store, dir := newRequestLogTestStore(t)
 	now := time.Now()
-	old := testRequestLogRow("req-old", "trace-old", now.Add(-8*24*time.Hour))
+	old := testRequestLogRow("req-old", "trace-old", now.Add(-366*24*time.Hour))
 	// Add + finalize without flushing: the artifact is written at finalize
 	// time, the row is still only in the flush queue.
 	store.AddRequestLogPending(old)
@@ -321,8 +321,8 @@ func TestRequestLogsPurgeDeletesRowsAndArtifacts(t *testing.T) {
 	if _, err := os.Stat(artifactPath); err != nil {
 		t.Fatalf("expected artifact file: %v", err)
 	}
-	// Flush inserts the row, then the retention purge removes it (8 days
-	// old) together with its artifact file.
+	// Flush inserts the row, then the retention purge removes it (366 days
+	// old, past the 365-day row window) together with its artifact file.
 	if err := store.Flush(); err != nil {
 		t.Fatalf("flush: %v", err)
 	}
@@ -335,6 +335,95 @@ func TestRequestLogsPurgeDeletesRowsAndArtifacts(t *testing.T) {
 	}
 	if _, err := os.Stat(artifactPath); !os.IsNotExist(err) {
 		t.Errorf("expected artifact file removed by purge")
+	}
+}
+
+func TestRequestLogsArtifactPurgeKeepsRow(t *testing.T) {
+	store, dir := newRequestLogTestStore(t)
+	now := time.Now()
+	old := testRequestLogRow("req-old-art", "trace-old-art", now.Add(-31*24*time.Hour))
+	store.AddRequestLogPending(old)
+	n := store.FinalizePendingRequestLogs(old.CorrelationID, RequestLogFinalize{
+		Method: old.Method,
+		Path:   old.Path,
+		Status: 200,
+		ArtifactInput: &RequestLogArtifactInput{
+			ClientRequestBody: []byte(`{"model":"hy4-flash"}`),
+		},
+	})
+	if n != 1 {
+		t.Fatalf("expected 1 finalized row, got %d", n)
+	}
+	artifactPath := filepath.Join(dir, "request-artifacts", "req-old-art.json")
+	if _, err := os.Stat(artifactPath); err != nil {
+		t.Fatalf("expected artifact file: %v", err)
+	}
+	// Flush inserts the row; the artifact purge (31 days old, past the
+	// 30-day artifact window) removes the file but keeps the row.
+	if err := store.Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	rows, _, total, err := store.ListRequestLogs(RequestLogFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("expected row kept, got total=%d", total)
+	}
+	if _, err := os.Stat(artifactPath); !os.IsNotExist(err) {
+		t.Errorf("expected artifact file removed by purge")
+	}
+	// The stored state is flipped to "missing", so the list view agrees
+	// with the detail endpoint (which reports "missing" for an absent file).
+	if rows[0].DetailState != "missing" {
+		t.Errorf("expected listed detail_state missing, got %q", rows[0].DetailState)
+	}
+	entry, err := store.GetRequestLog("req-old-art")
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if entry.DetailState != "missing" {
+		t.Errorf("expected detail_state missing, got %q", entry.DetailState)
+	}
+}
+
+func TestRequestLogsRecentRowKeepsArtifact(t *testing.T) {
+	store, dir := newRequestLogTestStore(t)
+	now := time.Now()
+	recent := testRequestLogRow("req-recent", "trace-recent", now.Add(-10*24*time.Hour))
+	store.AddRequestLogPending(recent)
+	n := store.FinalizePendingRequestLogs(recent.CorrelationID, RequestLogFinalize{
+		Method: recent.Method,
+		Path:   recent.Path,
+		Status: 200,
+		ArtifactInput: &RequestLogArtifactInput{
+			ClientRequestBody: []byte(`{"model":"hy4-flash"}`),
+		},
+	})
+	if n != 1 {
+		t.Fatalf("expected 1 finalized row, got %d", n)
+	}
+	artifactPath := filepath.Join(dir, "request-artifacts", "req-recent.json")
+	if _, err := os.Stat(artifactPath); err != nil {
+		t.Fatalf("expected artifact file: %v", err)
+	}
+	// Flush: 10 days old is inside both windows, so the row and its
+	// artifact survive with detail_state "ready".
+	if err := store.Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	rows, _, total, err := store.ListRequestLogs(RequestLogFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("expected row kept, got total=%d", total)
+	}
+	if _, err := os.Stat(artifactPath); err != nil {
+		t.Errorf("expected artifact file kept: %v", err)
+	}
+	if rows[0].DetailState != "ready" {
+		t.Errorf("expected detail_state ready, got %q", rows[0].DetailState)
 	}
 }
 

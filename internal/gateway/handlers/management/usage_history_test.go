@@ -213,8 +213,8 @@ func TestGetUsageHistoryPeriodFiltersTotalsAndRows(t *testing.T) {
 		if payload.Granularity != tc.gran {
 			t.Fatalf("period %s: granularity = %q, want %q", tc.period, payload.Granularity, tc.gran)
 		}
-		if payload.RetentionDays != 90 {
-			t.Fatalf("period %s: retention_days = %d, want 90", tc.period, payload.RetentionDays)
+		if payload.RetentionDays != 365 {
+			t.Fatalf("period %s: retention_days = %d, want 365", tc.period, payload.RetentionDays)
 		}
 		if payload.Totals.Requests != tc.requests || payload.Totals.TotalTokens != tc.tokens {
 			t.Fatalf("period %s: totals = %+v, want requests=%d tokens=%d", tc.period, payload.Totals, tc.requests, tc.tokens)

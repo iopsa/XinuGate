@@ -30,12 +30,17 @@ import (
 // ResponseWriterWrapper.Finalize). Rows reach SQLite on the same 30s flush
 // cycle as the usage rollup, so the hot path never waits on SQLite.
 //
-// Retention is 7 days, purged in batches of 10,000 rows per flush. Artifacts
+// Retention is 365 days for rows and 30 days for artifact files, purged in
+// batches of 10,000 rows per flush. Artifacts
 // live as files next to usage-history.sqlite, under request-artifacts/.
 
 const (
 	// requestLogRetentionDays bounds how long request rows are kept.
-	requestLogRetentionDays = 7
+	requestLogRetentionDays = 365
+	// requestLogArtifactRetentionDays bounds how long artifact files are
+	// kept. Artifacts expire sooner than rows: a row stays readable
+	// (detail_state "missing") after its artifact is gone.
+	requestLogArtifactRetentionDays = 30
 	// requestLogPendingMaxAge bounds how long an unfinalized row may wait
 	// for its middleware finalization before the sweeper completes it from
 	// the usage record alone (client status falls back to Fail.StatusCode).
@@ -538,10 +543,16 @@ func boolToInt(v bool) int {
 }
 
 // purgeRequestLogs deletes rows older than the retention window in batches,
-// removing their artifact files as well.
+// removing their artifact files as well, and drops artifact files older
+// than the (shorter) artifact retention window while keeping their rows.
 func (s *Store) purgeRequestLogs() error {
 	if s.sqliteDB == nil {
 		return nil
+	}
+	// Artifacts expire sooner than rows; drop expired files first so a
+	// row that is about to be deleted does not keep its artifact behind.
+	if err := s.purgeExpiredRequestLogArtifacts(); err != nil {
+		return err
 	}
 	cutoff := time.Now().Add(-requestLogRetentionDays * 24 * time.Hour).UnixMilli()
 	for {
@@ -578,21 +589,78 @@ func (s *Store) purgeRequestLogs() error {
 		if _, err := s.sqliteDB.Exec(`DELETE FROM request_logs WHERE id IN (`+placeholders+`)`, args...); err != nil {
 			return err
 		}
-		st := s.requestLogState()
-		artifactDir := ""
-		if st != nil {
-			st.mu.Lock()
-			artifactDir = st.artifactDir
-			st.mu.Unlock()
+		s.deleteRequestLogArtifacts(artifacts)
+		if len(ids) < requestLogPurgeBatch {
+			return nil
 		}
-		if artifactDir != "" {
-			for _, relpath := range artifacts {
-				// Only delete files inside the artifact directory.
-				if strings.Contains(relpath, "..") {
-					continue
-				}
-				_ = os.Remove(filepath.Join(artifactDir, filepath.Base(relpath)))
+	}
+}
+
+// deleteRequestLogArtifacts removes artifact files by relpath, ignoring
+// missing files and refusing paths that escape the artifact directory.
+func (s *Store) deleteRequestLogArtifacts(artifacts []string) {
+	st := s.requestLogState()
+	artifactDir := ""
+	if st != nil {
+		st.mu.Lock()
+		artifactDir = st.artifactDir
+		st.mu.Unlock()
+	}
+	if artifactDir == "" {
+		return
+	}
+	for _, relpath := range artifacts {
+		// Only delete files inside the artifact directory.
+		if strings.Contains(relpath, "..") {
+			continue
+		}
+		_ = os.Remove(filepath.Join(artifactDir, filepath.Base(relpath)))
+	}
+}
+
+// purgeExpiredRequestLogArtifacts deletes artifact files older than the
+// artifact retention window while keeping their rows. Rows whose artifact
+// was removed are marked detail_state "missing" (the detail endpoint
+// already reports "missing" for an absent file; flipping the stored state
+// here keeps the list view consistent). Only rows still marked "ready"
+// are touched, so each flush only handles newly expired artifacts.
+func (s *Store) purgeExpiredRequestLogArtifacts() error {
+	if s.sqliteDB == nil {
+		return nil
+	}
+	cutoff := time.Now().Add(-requestLogArtifactRetentionDays * 24 * time.Hour).UnixMilli()
+	for {
+		rows, err := s.sqliteDB.Query(`SELECT id, artifact_relpath FROM request_logs WHERE timestamp < ? AND artifact_relpath != '' AND detail_state = 'ready' LIMIT ?`, cutoff, requestLogPurgeBatch)
+		if err != nil {
+			return err
+		}
+		var ids []string
+		var artifacts []string
+		for rows.Next() {
+			var id, relpath string
+			if err := rows.Scan(&id, &relpath); err != nil {
+				rows.Close()
+				return err
 			}
+			ids = append(ids, id)
+			artifacts = append(artifacts, relpath)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(ids) == 0 {
+			return nil
+		}
+		s.deleteRequestLogArtifacts(artifacts)
+		placeholders := strings.Repeat("?,", len(ids))
+		placeholders = strings.TrimSuffix(placeholders, ",")
+		args := make([]any, 0, len(ids))
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		if _, err := s.sqliteDB.Exec(`UPDATE request_logs SET detail_state = 'missing' WHERE id IN (`+placeholders+`) AND detail_state = 'ready'`, args...); err != nil {
+			return err
 		}
 		if len(ids) < requestLogPurgeBatch {
 			return nil

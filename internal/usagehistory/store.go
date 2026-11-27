@@ -23,7 +23,7 @@ import (
 const schemaVersion = 1
 
 // defaultRetentionDays bounds how much history is kept on disk.
-const defaultRetentionDays = 90
+const defaultRetentionDays = 365
 
 // bucketKey identifies an hourly aggregation slot.
 type bucketKey struct {
