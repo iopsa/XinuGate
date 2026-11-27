@@ -1,18 +1,46 @@
+// Usage page: Overview rebuilt Omniroute-style over GET /usage-analytics
+// (§4.0–§4.12) + the retained XinuGate extras (Breakdown tab with its
+// model/provider filters and export, Success Rate in the stat grid,
+// Tokens|Costs family chart and cache donut at the bottom of Overview).
+// Fallback Rate is not shown anywhere: it cannot be computed honestly.
+
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { providerLabel } from '@/features/dashboard/utils';
 import type { UsageHistoryTotals } from '@/services/api/usage';
 import { useUsageOverview } from './useUsageOverview';
+import { useUsageAnalytics } from './useUsageAnalytics';
+import { AnalyticsFilterBar, type CustomRangeValue } from './AnalyticsFilterBar';
+import { AnalyticsKpiStrip, CompactStatGrid, EvidenceNotice } from './AnalyticsKpis';
+import {
+  ActivityHeatmap,
+  DailyTrendChart,
+  DonutCard,
+  ModelOverTimeChart,
+  ServiceTierCard,
+} from './AnalyticsCharts';
+import {
+  ApiKeyBreakdownTable,
+  ModelBreakdownTable,
+  ProviderBreakdownTable,
+  ProviderDateTable,
+} from './AnalyticsTables';
+import {
+  datetimeLocalToRFC3339,
+  LEGACY_PERIOD_FOR_RANGE,
+  sliceDonut,
+  TOKEN_DISPLAY_MODE_KEY,
+  type AnalyticsRange,
+} from './analyticsView';
 import {
   breakdownToCsv,
   breakdownToJson,
-  buildKpis,
   buildTokenSegments,
   cacheHitRate,
   filterBreakdownRows,
   filterModelRows,
   formatCost,
-  formatTokens,
+  formatTokenCount,
   groupRowsByProvider,
   paginateRows,
   sortBreakdownRows,
@@ -21,7 +49,6 @@ import {
   type BreakdownRow,
   type BreakdownSort,
   type BreakdownSortKey,
-  type UsageRange,
   type UsageTab,
 } from './usageView';
 import { UsageTrendChart } from './UsageTrendChart';
@@ -34,12 +61,15 @@ function TokenBreakdown({
   totals,
   cacheHit,
   skeleton,
+  exact,
 }: {
   totals: UsageHistoryTotals;
   cacheHit: number | null;
   skeleton: boolean;
+  exact: boolean;
 }) {
   const { t } = useTranslation();
+  const fmt = (value: number) => formatTokenCount(value, exact);
   const segments = useMemo(() => buildTokenSegments(totals), [totals]);
   const donutParts = useMemo(
     () =>
@@ -123,7 +153,7 @@ function TokenBreakdown({
               <div className={styles.segmentHead}>
                 <i className={styles[`dot_${segment.key}` as keyof typeof styles]} />
                 <span>{t(segment.labelKey)}</span>
-                <strong>{formatTokens(segment.value)}</strong>
+                <strong>{fmt(segment.value)}</strong>
                 <em>{segment.share.toFixed(1)}%</em>
               </div>
               <div className={styles.segmentTrack}>
@@ -137,10 +167,22 @@ function TokenBreakdown({
         </div>
       </div>
       <div className={styles.miniGrid}>
-        <div><span>{t('usage.stat_input')}</span><strong>{formatTokens(totals.inputTokens)}</strong></div>
-        <div><span>{t('usage.stat_output')}</span><strong>{formatTokens(totals.outputTokens)}</strong></div>
-        <div><span>{t('usage.segment_cached')}</span><strong>{formatTokens(totals.cachedTokens)}</strong></div>
-        <div><span>{t('usage.mini_failed')}</span><strong>{totals.failed.toLocaleString()}</strong></div>
+        <div>
+          <span>{t('usage.stat_input')}</span>
+          <strong>{fmt(totals.inputTokens)}</strong>
+        </div>
+        <div>
+          <span>{t('usage.stat_output')}</span>
+          <strong>{fmt(totals.outputTokens)}</strong>
+        </div>
+        <div>
+          <span>{t('usage.segment_cached')}</span>
+          <strong>{fmt(totals.cachedTokens)}</strong>
+        </div>
+        <div>
+          <span>{t('usage.mini_failed')}</span>
+          <strong>{totals.failed.toLocaleString()}</strong>
+        </div>
       </div>
     </section>
   );
@@ -174,6 +216,7 @@ function BreakdownTable({
   onSortChange,
   onSearchChange,
   onExport,
+  exact,
 }: {
   rows: readonly BreakdownRow[];
   view: 'model' | 'provider';
@@ -183,9 +226,11 @@ function BreakdownTable({
   onSortChange: (sort: BreakdownSort) => void;
   onSearchChange: (query: string) => void;
   onExport: (format: 'csv' | 'json') => void;
+  exact: boolean;
 }) {
   const { t } = useTranslation();
   const unknown = t('dashboard.provider_unknown');
+  const fmt = (value: number) => formatTokenCount(value, exact);
 
   // Page resets when the visible set is re-sliced by the table's own
   // controls. Deliberately NOT on `rows`: the 30s poll refreshes the data
@@ -220,7 +265,9 @@ function BreakdownTable({
             <button
               key={value}
               type="button"
-              className={[styles.switchBtn, view === value && styles.switchActive].filter(Boolean).join(" ")}
+              className={[styles.switchBtn, view === value && styles.switchActive]
+                .filter(Boolean)
+                .join(' ')}
               aria-pressed={view === value}
               onClick={() => onViewChange(value)}
             >
@@ -239,10 +286,20 @@ function BreakdownTable({
           />
         </label>
         <div className={styles.exportButtons}>
-          <button type="button" className={styles.exportBtn} disabled={rows.length === 0} onClick={() => onExport('csv')}>
+          <button
+            type="button"
+            className={styles.exportBtn}
+            disabled={rows.length === 0}
+            onClick={() => onExport('csv')}
+          >
             {t('usage.export_csv')}
           </button>
-          <button type="button" className={styles.exportBtn} disabled={rows.length === 0} onClick={() => onExport('json')}>
+          <button
+            type="button"
+            className={styles.exportBtn}
+            disabled={rows.length === 0}
+            onClick={() => onExport('json')}
+          >
             {t('usage.export_json')}
           </button>
         </div>
@@ -258,7 +315,13 @@ function BreakdownTable({
                   <th
                     key={column.key}
                     className={index === 0 ? styles.left : undefined}
-                    aria-sort={sort.key === column.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                    aria-sort={
+                      sort.key === column.key
+                        ? sort.dir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : undefined
+                    }
                   >
                     <button
                       type="button"
@@ -276,7 +339,9 @@ function BreakdownTable({
               {pageRows.map((row) => (
                 <tr key={`${row.provider}\u0000${row.name}`}>
                   <td className={styles.left}>
-                    <strong>{view === 'provider' ? providerLabel(row.provider, unknown) : row.name}</strong>
+                    <strong>
+                      {view === 'provider' ? providerLabel(row.provider, unknown) : row.name}
+                    </strong>
                     <small>
                       {view === 'provider'
                         ? t('usage.breakdown_models', { count: row.modelCount })
@@ -284,9 +349,9 @@ function BreakdownTable({
                     </small>
                   </td>
                   <td className={styles.num}>{row.requests.toLocaleString()}</td>
-                  <td className={styles.num}>{formatTokens(row.inputTokens)}</td>
-                  <td className={styles.num}>{formatTokens(row.outputTokens)}</td>
-                  <td className={styles.num}>{formatTokens(row.totalTokens)}</td>
+                  <td className={styles.num}>{fmt(row.inputTokens)}</td>
+                  <td className={styles.num}>{fmt(row.outputTokens)}</td>
+                  <td className={styles.num}>{fmt(row.totalTokens)}</td>
                   <td className={styles.num}>{formatCost(row.costUsd)}</td>
                 </tr>
               ))}
@@ -325,18 +390,75 @@ function BreakdownTable({
   );
 }
 
+function defaultCustomRange(): CustomRangeValue {
+  const now = new Date();
+  const start = new Date(now.getTime() - 30 * 24 * 3600 * 1000);
+  const toLocal = (date: Date) => {
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}T${hours}:${minutes}`;
+  };
+  return { start: toLocal(start), end: toLocal(now) };
+}
+
 export function UsagePage() {
   const { t } = useTranslation();
   const [tab, setTab] = useState<UsageTab>('overview');
-  const [range, setRange] = useState<UsageRange>('24h');
-  const { connected, usage, loading, error, connectionStatus, hasLoaded } =
-    useUsageOverview(range);
+  const [range, setRange] = useState<AnalyticsRange>('30d');
+  const [custom, setCustom] = useState<CustomRangeValue>(defaultCustomRange);
+  const [selectedKeyIds, setSelectedKeyIds] = useState<string[]>([]);
+  const [providerDateFilter, setProviderDateFilter] = useState('');
+  const [exact, setExact] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(TOKEN_DISPLAY_MODE_KEY) === 'exact';
+    } catch {
+      return false;
+    }
+  });
+
+  // The retained family chart + Breakdown tab run on the legacy endpoint;
+  // its period is the analytics range mapped down (1D->24h, 7D->7d,
+  // 30D->30d, everything else->all).
+  const {
+    connected,
+    usage,
+    loading: legacyLoading,
+    error: legacyError,
+    connectionStatus,
+    hasLoaded: legacyLoaded,
+  } = useUsageOverview(LEGACY_PERIOD_FOR_RANGE[range]);
+  const {
+    analytics,
+    providerDateRows,
+    providerDateLoading,
+    providerDateError,
+    error: analyticsError,
+    hasLoaded: analyticsLoaded,
+    keyOptions,
+    streamStatus,
+  } = useUsageAnalytics({
+    range,
+    startDate: range === 'custom' ? datetimeLocalToRFC3339(custom.start) : '',
+    endDate: range === 'custom' ? datetimeLocalToRFC3339(custom.end) : '',
+    apiKeyIds: selectedKeyIds,
+    providerDate: providerDateFilter,
+  });
+
   const [modelFilter, setModelFilter] = useState('');
   const [providerFilter, setProviderFilter] = useState('');
   const [view, setView] = useState<'model' | 'provider'>('model');
   const [sort, setSort] = useState<BreakdownSort>({ key: 'totalTokens', dir: 'desc' });
   const [search, setSearch] = useState('');
 
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(TOKEN_DISPLAY_MODE_KEY, exact ? 'exact' : 'compact');
+    } catch {
+      // Private mode etc: the toggle still works for this session.
+    }
+  }, [exact]);
 
   const timeline = usage.timeline;
   const filters = useMemo(() => uniqueFilterValues(usage.byModel), [usage.byModel]);
@@ -345,11 +467,19 @@ export function UsagePage() {
     const grouped = view === 'provider' ? groupRowsByProvider(filtered) : toBreakdownRows(filtered);
     return sortBreakdownRows(filterBreakdownRows(grouped, search), sort);
   }, [modelFilter, providerFilter, search, sort, usage.byModel, view]);
-  const kpis = useMemo(() => buildKpis(usage.totals), [usage.totals]);
-  // First load only: show skeletons until the first fetch completes, so the
-  // page never flashes 0/— and an empty message while data is on its way.
-  // Later polls refresh in place and keep showing the last known data.
-  const showSkeleton = connected && !hasLoaded && !error;
+
+  const showSkeleton = connected && !analyticsLoaded && !analyticsError;
+  const legacySkeleton = connected && !legacyLoaded && !legacyError;
+  const fmt = (value: number) => formatTokenCount(value, exact);
+
+  const handleRangeChange = (next: AnalyticsRange, nextCustom?: CustomRangeValue) => {
+    setRange(next);
+    if (nextCustom) setCustom(nextCustom);
+    // A range change drops the provider-date table's day filter: it
+    // replaces the range, so it must not survive a range switch.
+    setProviderDateFilter('');
+  };
+
   const handleExport = (format: 'csv' | 'json') => {
     const filename = `xinugate-usage-${view}-${range}.${format}`;
     if (format === 'csv') {
@@ -359,11 +489,54 @@ export function UsagePage() {
     }
   };
 
+  const unknown = t('dashboard.provider_unknown');
+  const costSegments = useMemo(
+    () =>
+      analytics
+        ? sliceDonut(
+            analytics.byProvider.filter((row) => row.cost > 0),
+            (row) => providerLabel(row.provider, unknown),
+            (row) => row.cost
+          )
+        : [],
+    [analytics, unknown]
+  );
+  const accountSegments = useMemo(
+    () =>
+      analytics
+        ? sliceDonut(
+            analytics.byAccount,
+            (row) => row.account,
+            (row) => row.totalTokens
+          )
+        : [],
+    [analytics]
+  );
+  const apiKeySegments = useMemo(
+    () =>
+      analytics
+        ? sliceDonut(
+            analytics.byApiKey,
+            (row) => row.apiKey,
+            (row) => row.totalTokens
+          )
+        : [],
+    [analytics]
+  );
+
   return (
     <div className={styles.page}>
       <header className={styles.pageHeader}>
         <div>
           <h1>{t('usage.hero_title')}</h1>
+        </div>
+        <div className={styles.headerActions}>
+          <span
+            className={`${styles.statusPill} ${streamStatus === 'live' ? styles.statusOn : ''}`}
+          >
+            <i />
+            {t(streamStatus === 'live' ? 'usage.stream_live' : 'usage.stream_polling')}
+          </span>
         </div>
       </header>
 
@@ -382,76 +555,164 @@ export function UsagePage() {
         ))}
       </div>
 
-      <div className={styles.filters}>
-        <label>{t('usage.filter_range')}
-          <select value={range} onChange={(event) => setRange(event.target.value as UsageRange)}>
-            <option value="24h">{t('usage.range_24h')}</option>
-            <option value="7d">{t('usage.range_7d')}</option>
-            <option value="30d">{t('usage.range_30d')}</option>
-            <option value="all">{t('usage.range_all')}</option>
-          </select>
-        </label>
-        <label>{t('usage.col_model')}
-          <select value={modelFilter} onChange={(event) => setModelFilter(event.target.value)}>
-            <option value="">{t('usage.filter_all_models')}</option>
-            {filters.models.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-        </label>
-        <label>{t('usage.col_provider')}
-          <select value={providerFilter} onChange={(event) => setProviderFilter(event.target.value)}>
-            <option value="">{t('usage.filter_all_providers')}</option>
-            {filters.providers.map((value) => <option key={value} value={value}>{providerLabel(value, value)}</option>)}
-          </select>
-        </label>
-      </div>
-      {range === 'all' && (
-        <p className={styles.retentionNote}>{t('usage.retention_note', { days: usage.retentionDays })}</p>
-      )}
-
-      {error && <p className={styles.errorNote} role="alert">{t('usage.error_note')}</p>}
-      {connected && !usage.enabled && !loading && <p className={styles.empty}>{t('usage.disabled_note')}</p>}
-      {connectionStatus !== 'connected' && <p className={styles.empty}>{t('common.disconnected')}</p>}
-
-      <section className={styles.kpiStrip} aria-busy={showSkeleton}>
-        {showSkeleton
-          ? Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className={styles.kpi}>
-                <span className={`${styles.skeletonBar} ${styles.skeletonBarLabel}`} />
-                <span className={`${styles.skeletonBar} ${styles.skeletonBarValue}`} />
-              </div>
-            ))
-          : kpis.map((kpi) => (
-              <div key={kpi.key} className={styles.kpi}>
-                <span>{t(kpi.labelKey)}</span>
-                <strong className={styles[kpi.tone]}>{kpi.value}</strong>
-              </div>
-            ))}
-      </section>
-
       {tab === 'overview' ? (
-        <div className={styles.dashboardGrid}>
-          <UsageTrendChart
-            timeline={timeline}
-            granularity={usage.granularity}
-            skeleton={showSkeleton}
+        <>
+          <AnalyticsFilterBar
+            range={range}
+            custom={custom}
+            onRangeChange={handleRangeChange}
+            keyOptions={keyOptions}
+            selectedKeyIds={selectedKeyIds}
+            onKeyIdsChange={setSelectedKeyIds}
+            exact={exact}
+            onExactChange={setExact}
           />
-          <TokenBreakdown
-            totals={usage.totals}
-            cacheHit={cacheHitRate(usage.totals)}
-            skeleton={showSkeleton}
-          />
-        </div>
+          {range === 'all' && analytics && (
+            <p className={styles.retentionNote}>
+              {t('usage.retention_note', { days: analytics.retentionDays })}
+            </p>
+          )}
+
+          {analyticsError && (
+            <p className={styles.errorNote} role="alert">
+              {t('usage.error_note')}
+            </p>
+          )}
+          {connected && analytics && !analytics.enabled && !analyticsError && (
+            <p className={styles.empty}>{t('usage.disabled_note')}</p>
+          )}
+          {connectionStatus !== 'connected' && (
+            <p className={styles.empty}>{t('common.disconnected')}</p>
+          )}
+
+          {showSkeleton ? (
+            <section className={styles.kpiStrip} aria-busy="true">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div key={index} className={styles.kpi}>
+                  <span className={`${styles.skeletonBar} ${styles.skeletonBarLabel}`} />
+                  <span className={`${styles.skeletonBar} ${styles.skeletonBarValue}`} />
+                </div>
+              ))}
+            </section>
+          ) : analytics ? (
+            <div className={styles.overviewStack}>
+              <EvidenceNotice data={analytics} />
+              <AnalyticsKpiStrip data={analytics} exact={exact} />
+              <CompactStatGrid data={analytics} exact={exact} />
+              <ActivityHeatmap data={analytics} exact={exact} />
+              <div className={styles.dashboardGrid}>
+                <DailyTrendChart data={analytics} exact={exact} />
+                <DonutCard
+                  title={t('usage.analytics_cost_by_provider')}
+                  description={t('usage.analytics_cost_by_provider_description')}
+                  segments={costSegments}
+                  formatValue={formatCost}
+                  emptyText={t('usage.analytics_no_cost_data')}
+                />
+              </div>
+              <ServiceTierCard data={analytics} exact={exact} />
+              <ModelOverTimeChart data={analytics} exact={exact} />
+              <div className={styles.dashboardGrid}>
+                <DonutCard
+                  title={t('usage.analytics_by_account')}
+                  description={t('usage.analytics_by_account_description')}
+                  segments={accountSegments}
+                  formatValue={fmt}
+                  emptyText={t('usage.models_empty')}
+                />
+                <DonutCard
+                  title={t('usage.analytics_by_api_key')}
+                  description={t('usage.analytics_by_api_key_description')}
+                  segments={apiKeySegments}
+                  formatValue={fmt}
+                  emptyText={t('usage.models_empty')}
+                />
+              </div>
+              <ProviderBreakdownTable rows={analytics.byProvider} exact={exact} />
+              <ProviderDateTable
+                rows={providerDateRows}
+                loading={providerDateLoading}
+                error={providerDateError}
+                dateFilter={providerDateFilter}
+                onDateFilterChange={setProviderDateFilter}
+                exact={exact}
+              />
+              <ApiKeyBreakdownTable rows={analytics.byApiKey} exact={exact} />
+              <ModelBreakdownTable rows={analytics.byModel} exact={exact} />
+              <div className={styles.dashboardGrid}>
+                <UsageTrendChart
+                  timeline={timeline}
+                  granularity={usage.granularity}
+                  skeleton={legacySkeleton}
+                  exact={exact}
+                />
+                <TokenBreakdown
+                  totals={usage.totals}
+                  cacheHit={cacheHitRate(usage.totals)}
+                  skeleton={legacySkeleton}
+                  exact={exact}
+                />
+              </div>
+            </div>
+          ) : null}
+        </>
       ) : (
-        <BreakdownTable
-          rows={rows}
-          view={view}
-          sort={sort}
-          search={search}
-          onViewChange={setView}
-          onSortChange={setSort}
-          onSearchChange={setSearch}
-          onExport={handleExport}
-        />
+        <>
+          <div className={styles.filters}>
+            <label>
+              {t('usage.col_model')}
+              <select value={modelFilter} onChange={(event) => setModelFilter(event.target.value)}>
+                <option value="">{t('usage.filter_all_models')}</option>
+                {filters.models.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('usage.col_provider')}
+              <select
+                value={providerFilter}
+                onChange={(event) => setProviderFilter(event.target.value)}
+              >
+                <option value="">{t('usage.filter_all_providers')}</option>
+                {filters.providers.map((value) => (
+                  <option key={value} value={value}>
+                    {providerLabel(value, value)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className={styles.retentionNote}>
+            {t('usage.analytics_breakdown_range_note', {
+              range: t(`usage.analytics_range_${range}`),
+            })}
+          </p>
+          {legacyError && (
+            <p className={styles.errorNote} role="alert">
+              {t('usage.error_note')}
+            </p>
+          )}
+          {connected && !usage.enabled && !legacyLoading && (
+            <p className={styles.empty}>{t('usage.disabled_note')}</p>
+          )}
+          {connectionStatus !== 'connected' && (
+            <p className={styles.empty}>{t('common.disconnected')}</p>
+          )}
+          <BreakdownTable
+            rows={rows}
+            view={view}
+            sort={sort}
+            search={search}
+            onViewChange={setView}
+            onSortChange={setSort}
+            onSearchChange={setSearch}
+            onExport={handleExport}
+            exact={exact}
+          />
+        </>
       )}
     </div>
   );

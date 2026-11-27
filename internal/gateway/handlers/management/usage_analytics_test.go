@@ -143,7 +143,7 @@ func TestAggregateUsageAnalyticsBuckets(t *testing.T) {
 	d1 := day0.AddDate(0, 0, -1)
 	d7 := day0.AddDate(0, 0, -7)
 	buckets := []usagehistory.Bucket{
-		{Hour: d1.Add(10 * time.Hour).Unix(), Provider: "openai-compatible-nous", Model: "tencent/hy4-flash:free", Requests: 10, InputTokens: 1000, OutputTokens: 100, CachedTokens: 600, TotalTokens: 1100},
+		{Hour: d1.Add(10 * time.Hour).Unix(), Provider: "openai-compatible-nous", Model: "tencent/hy4-flash:free", Requests: 10, Failed: 3, InputTokens: 1000, OutputTokens: 100, CachedTokens: 600, TotalTokens: 1100},
 		{Hour: d1.Add(11 * time.Hour).Unix(), Provider: "openai-compatible-nous", Model: "qwen/qwen4-max:free", Requests: 5, InputTokens: 500, OutputTokens: 50, CachedTokens: 100, TotalTokens: 550},
 		{Hour: d7.Add(9 * time.Hour).Unix(), Provider: "nous", Model: "tencent/hy4-flash:free", Requests: 2, InputTokens: 200, OutputTokens: 20, TotalTokens: 220},
 	}
@@ -151,9 +151,9 @@ func TestAggregateUsageAnalyticsBuckets(t *testing.T) {
 	resp := aggregateUsageAnalytics(buckets, nil, win, nil, nil, 365)
 
 	s := resp.Summary
-	if s.TotalRequests != 17 || s.PromptTokens != 1700 || s.CompletionTokens != 170 ||
+	if s.TotalRequests != 17 || s.FailedRequests != 3 || s.PromptTokens != 1700 || s.CompletionTokens != 170 ||
 		s.TotalTokens != 1870 || s.TotalCachedInputTokens != 700 || s.TotalCost != 0 {
-		t.Fatalf("summary = %+v, want 17 req / 1700 in / 170 out / 1870 total / 700 cached / $0", s)
+		t.Fatalf("summary = %+v, want 17 req / 3 failed / 1700 in / 170 out / 1870 total / 700 cached / $0", s)
 	}
 	if s.UniqueModels != 2 || s.UniqueAccounts != 0 || s.UniqueApiKeys != 0 {
 		t.Fatalf("uniques = models %d accounts %d keys %d, want 2/0/0", s.UniqueModels, s.UniqueAccounts, s.UniqueApiKeys)
@@ -209,6 +209,10 @@ func TestAggregateUsageAnalyticsBuckets(t *testing.T) {
 	}
 	if resp.ByModel[0].Pct != 58.8 {
 		t.Fatalf("by_model[0].pct = %v, want 58.8 (1100/1870)", resp.ByModel[0].Pct)
+	}
+	// Cached tokens ride along per model for the Model table cache sub-row.
+	if resp.ByModel[0].CachedTokens != 600 || resp.ByModel[1].CachedTokens != 100 || resp.ByModel[2].CachedTokens != 0 {
+		t.Fatalf("by_model cached = %d/%d/%d, want 600/100/0", resp.ByModel[0].CachedTokens, resp.ByModel[1].CachedTokens, resp.ByModel[2].CachedTokens)
 	}
 
 	// By provider is lowercased.
@@ -266,11 +270,11 @@ func testAnalyticsLogs(t *testing.T) ([]*usagehistory.RequestLog, []usagehistory
 	ts1 := day0.Add(12 * time.Hour).UnixMilli()
 	ts2 := day0.Add(13 * time.Hour).UnixMilli()
 	logs := []*usagehistory.RequestLog{
-		{ID: "r1", Timestamp: ts1, Provider: "nous", Model: "claude-sonnet-4", AuthID: "auth-1", ConnectionID: "c1",
+		{ID: "r1", Timestamp: ts1, Status: 500, Provider: "nous", Model: "claude-sonnet-4", AuthID: "auth-1", ConnectionID: "c1",
 			TokensIn: 1_000_000, TokensOut: 100_000, CacheRead: 200_000,
 			APIKeyID: "fp-key-a", APIKeyName: "sk-…aaaa",
 			UsageProvenance: "usage-record", UsageEvidence: "breakdown:complete"},
-		{ID: "r2", Timestamp: ts2, Provider: "nous", Model: "claude-sonnet-4", AuthID: "auth-2", ConnectionID: "c2",
+		{ID: "r2", Timestamp: ts2, Status: 200, Provider: "nous", Model: "claude-sonnet-4", AuthID: "auth-2", ConnectionID: "c2",
 			TokensIn: 500_000, TokensOut: 50_000,
 			APIKeyID: "fp-key-b", APIKeyName: "sk-…bbbb",
 			UsageProvenance: "estimated", UsageEvidence: ""},
@@ -301,6 +305,11 @@ func TestAggregateUsageAnalyticsRequestLogs(t *testing.T) {
 	if s.TotalRequests != 3 || s.PromptTokens != 1_500_100 || s.CompletionTokens != 150_010 ||
 		s.TotalTokens != 1_650_110 || s.TotalCachedInputTokens != 200_000 || s.TotalCost != 6.21 {
 		t.Fatalf("summary = %+v, want 3 req / 1500100 in / 150010 out / 1650110 total / 200000 cached / $6.21", s)
+	}
+	// Unfiltered mode counts failures from buckets (which carry none
+	// here); the r1 log row's HTTP 500 does not leak in.
+	if s.FailedRequests != 0 {
+		t.Fatalf("unfiltered failed_requests = %d, want 0 (bucket mode)", s.FailedRequests)
 	}
 	if s.UniqueModels != 2 || s.UniqueAccounts != 2 || s.UniqueApiKeys != 2 {
 		t.Fatalf("uniques = %d/%d/%d, want 2/2/2", s.UniqueModels, s.UniqueAccounts, s.UniqueApiKeys)
@@ -338,6 +347,10 @@ func TestAggregateUsageAnalyticsAPIKeyFilter(t *testing.T) {
 	if s.TotalRequests != 2 || s.PromptTokens != 1_000_100 || s.CompletionTokens != 100_010 ||
 		s.TotalTokens != 1_100_110 || !approxCost(s.TotalCost, 3.96) || s.TotalCachedInputTokens != 200_000 {
 		t.Fatalf("filtered summary = %+v, want 2 req / 1000100 in / 100010 out / 1100110 total / $3.96 / 200000 cached", s)
+	}
+	// Key-filtered mode counts failures from log rows: r1 has HTTP 500.
+	if s.FailedRequests != 1 {
+		t.Fatalf("filtered failed_requests = %d, want 1 (r1 status 500)", s.FailedRequests)
 	}
 	if s.UniqueModels != 2 || s.UniqueAccounts != 1 || s.UniqueApiKeys != 1 {
 		t.Fatalf("filtered uniques = %d/%d/%d, want 2/1/1", s.UniqueModels, s.UniqueAccounts, s.UniqueApiKeys)
@@ -499,7 +512,17 @@ func TestGetUsageRequestsByProviderDateHTTP(t *testing.T) {
 		t.Fatalf("date filter rows = %+v, want only today", payload.Rows)
 	}
 
-	for _, q := range []string{"?range=nope", "?date=not-a-date", "?date=2026-13-01"} {
+	// Custom range with dates follows the page range (yesterday only).
+	rec = getProviderDate(t, "?range=custom&startDate="+localDay(d1)+"&endDate="+localDay(d1))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("custom range status = %d, want 200 body=%s", rec.Code, rec.Body.String())
+	}
+	payload = decodeProviderDate(t, rec)
+	if len(payload.Rows) != 2 {
+		t.Fatalf("custom range rows = %+v, want 2 (yesterday only)", payload.Rows)
+	}
+
+	for _, q := range []string{"?range=nope", "?date=not-a-date", "?date=2026-13-01", "?range=custom"} {
 		rec := getProviderDate(t, q)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("query %s: status = %d, want 400 body=%s", q, rec.Code, rec.Body.String())

@@ -61,6 +61,13 @@ export const compact = (value: number): string => {
 
 export const formatTokens = (value: number): string => compact(value);
 
+// Token numbers in two display modes, switched by the Compact/Exact toggle
+// on the Usage page (Omniroute's `fmtCompact` / `fmtFull`). Exact is the
+// full number with thousands separators; compact is the existing short
+// form (1.2K / 3.45M). Costs are not affected: they always use formatCost.
+export const formatTokenCount = (value: number, exact: boolean): string =>
+  exact ? (Number.isFinite(value) ? Math.round(value).toLocaleString() : '0') : compact(value);
+
 export const formatCost = (value: number): string => {
   if (!Number.isFinite(value) || value <= 0) return '$0.00';
   if (value < 0.01) return '<$0.01';
@@ -79,18 +86,39 @@ export function cacheHitRate(totals: UsageHistoryTotals): number | null {
 // cached and output tokens, estimated cost. No request-rate card (9router has
 // none) and no merged "total tokens" card.
 export function buildKpis(totals: UsageHistoryTotals): UsageKpi[] {
-  const success = totals.requests > 0 ? ((totals.requests - totals.failed) / totals.requests) * 100 : null;
+  const success =
+    totals.requests > 0 ? ((totals.requests - totals.failed) / totals.requests) * 100 : null;
   return [
-    { key: 'requests', labelKey: 'usage.kpi_requests', value: compact(totals.requests), tone: 'default' },
+    {
+      key: 'requests',
+      labelKey: 'usage.kpi_requests',
+      value: compact(totals.requests),
+      tone: 'default',
+    },
     {
       key: 'success',
       labelKey: 'usage.kpi_success',
       value: success === null ? '—' : `${success.toFixed(1)}%`,
       tone: 'success',
     },
-    { key: 'input', labelKey: 'usage.kpi_input', value: compact(totals.inputTokens), tone: 'accent' },
-    { key: 'cached', labelKey: 'usage.kpi_cached', value: compact(totals.cachedTokens), tone: 'warning' },
-    { key: 'output', labelKey: 'usage.kpi_output', value: compact(totals.outputTokens), tone: 'output' },
+    {
+      key: 'input',
+      labelKey: 'usage.kpi_input',
+      value: compact(totals.inputTokens),
+      tone: 'accent',
+    },
+    {
+      key: 'cached',
+      labelKey: 'usage.kpi_cached',
+      value: compact(totals.cachedTokens),
+      tone: 'warning',
+    },
+    {
+      key: 'output',
+      labelKey: 'usage.kpi_output',
+      value: compact(totals.outputTokens),
+      tone: 'output',
+    },
     {
       key: 'cost',
       labelKey: 'usage.kpi_cost',
@@ -107,7 +135,12 @@ export function buildTokenSegments(totals: UsageHistoryTotals): TokenSegment[] {
   const sum = cached + uncached + output;
   const share = (value: number) => (sum > 0 ? (value / sum) * 100 : 0);
   return [
-    { key: 'uncached', labelKey: 'usage.segment_uncached', value: uncached, share: share(uncached) },
+    {
+      key: 'uncached',
+      labelKey: 'usage.segment_uncached',
+      value: uncached,
+      share: share(uncached),
+    },
     { key: 'cached', labelKey: 'usage.segment_cached', value: cached, share: share(cached) },
     { key: 'output', labelKey: 'usage.segment_output', value: output, share: share(output) },
   ];
@@ -138,7 +171,16 @@ export interface ChartStackPoint {
   cumulative: number[];
 }
 
-export const CHART_FAMILY_COLORS = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#06b6d4', '#f43f5e', '#84cc16'];
+export const CHART_FAMILY_COLORS = [
+  '#6366f1',
+  '#f59e0b',
+  '#10b981',
+  '#ef4444',
+  '#8b5cf6',
+  '#06b6d4',
+  '#f43f5e',
+  '#84cc16',
+];
 export const CHART_OTHER_COLOR = '#64748b';
 export const CHART_MAX_SERIES = 6;
 
@@ -230,13 +272,16 @@ export function chartAreaPath(
   if (stack.length === 0) return '';
   const maxTotal = Math.max(1, maxValue ?? Math.max(...stack.map((point) => point.total)));
   const round = (value: number) => Math.round(value * 100) / 100;
-  const xAt = (index: number) => (stack.length > 1 ? (index * width) / (stack.length - 1) : width / 2);
+  const xAt = (index: number) =>
+    stack.length > 1 ? (index * width) / (stack.length - 1) : width / 2;
   const yAt = (value: number) => height - (value / maxTotal) * height;
-  const top = stack.map((point, index) => `${round(xAt(index))},${round(yAt(point.cumulative[band] ?? 0))}`).join(' L ');
+  const top = stack
+    .map((point, index) => `${round(xAt(index))},${round(yAt(point.cumulative[band] ?? 0))}`)
+    .join(' L ');
   const bottom = stack
     .map((_, index) => {
       const reverse = stack.length - 1 - index;
-      const lower = band === 0 ? 0 : stack[reverse].cumulative[band - 1] ?? 0;
+      const lower = band === 0 ? 0 : (stack[reverse].cumulative[band - 1] ?? 0);
       return `${round(xAt(reverse))},${round(yAt(lower))}`;
     })
     .join(' L ');
@@ -260,9 +305,7 @@ export function resolveChartSeries(
   );
   const ranked = rankChartFamilies(points, mode);
   const series =
-    mode === 'costs' && ranked.length === 0
-      ? rankChartFamilies(points, 'tokens')
-      : ranked;
+    mode === 'costs' && ranked.length === 0 ? rankChartFamilies(points, 'tokens') : ranked;
   return { series, hasTokens, allFree: mode === 'costs' && hasTokens && !hasCost };
 }
 
@@ -389,10 +432,14 @@ export function groupRowsByProvider(rows: readonly UsageHistoryModelRow[]): Brea
   return [...byProvider.values()];
 }
 
-export type BreakdownSortKey = 'name' | 'requests' | 'inputTokens' | 'outputTokens' | 'totalTokens' | 'costUsd';
+export type BreakdownSortKey =
+  'name' | 'requests' | 'inputTokens' | 'outputTokens' | 'totalTokens' | 'costUsd';
 export type BreakdownSort = { key: BreakdownSortKey; dir: 'asc' | 'desc' };
 
-export function sortBreakdownRows(rows: readonly BreakdownRow[], sort: BreakdownSort): BreakdownRow[] {
+export function sortBreakdownRows(
+  rows: readonly BreakdownRow[],
+  sort: BreakdownSort
+): BreakdownRow[] {
   const sorted = [...rows];
   sorted.sort((a, b) => {
     const left = a[sort.key];
@@ -422,14 +469,54 @@ const csvCell = (value: string | number): string => {
 export function breakdownToCsv(rows: readonly BreakdownRow[], view: 'model' | 'provider'): string {
   const header =
     view === 'model'
-      ? ['Model', 'Provider', 'Requests', 'Failed', 'Input', 'Output', 'Cached', 'Total', 'Cost USD']
-      : ['Provider', 'Models', 'Requests', 'Failed', 'Input', 'Output', 'Cached', 'Total', 'Cost USD'];
+      ? [
+          'Model',
+          'Provider',
+          'Requests',
+          'Failed',
+          'Input',
+          'Output',
+          'Cached',
+          'Total',
+          'Cost USD',
+        ]
+      : [
+          'Provider',
+          'Models',
+          'Requests',
+          'Failed',
+          'Input',
+          'Output',
+          'Cached',
+          'Total',
+          'Cost USD',
+        ];
   const lines = [header.map(csvCell).join(',')];
   for (const row of rows) {
     const cells =
       view === 'model'
-        ? [row.name, row.provider, row.requests, row.failed, row.inputTokens, row.outputTokens, row.cachedTokens, row.totalTokens, row.costUsd]
-        : [row.name, row.modelCount, row.requests, row.failed, row.inputTokens, row.outputTokens, row.cachedTokens, row.totalTokens, row.costUsd];
+        ? [
+            row.name,
+            row.provider,
+            row.requests,
+            row.failed,
+            row.inputTokens,
+            row.outputTokens,
+            row.cachedTokens,
+            row.totalTokens,
+            row.costUsd,
+          ]
+        : [
+            row.name,
+            row.modelCount,
+            row.requests,
+            row.failed,
+            row.inputTokens,
+            row.outputTokens,
+            row.cachedTokens,
+            row.totalTokens,
+            row.costUsd,
+          ];
     lines.push(cells.map(csvCell).join(','));
   }
   return `${lines.join('\n')}\n`;

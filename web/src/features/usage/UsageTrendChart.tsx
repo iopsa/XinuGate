@@ -12,7 +12,7 @@ import {
   chartAreaPath,
   chartYTicks,
   formatCost,
-  formatTokens,
+  formatTokenCount,
   isCurrentBucket,
   pickChartXTicks,
   resolveChartSeries,
@@ -32,15 +32,22 @@ type UsageTrendChartProps = {
   timeline: readonly UsageHistoryTimePoint[];
   granularity: 'hourly' | 'daily';
   skeleton: boolean;
+  exact?: boolean;
 };
 
-export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendChartProps) {
+export function UsageTrendChart({
+  timeline,
+  granularity,
+  skeleton,
+  exact = false,
+}: UsageTrendChartProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<ChartMode>('tokens');
   const [hovered, setHovered] = useState<number | null>(null);
   const [focusedPoint, setFocusedPoint] = useState(0);
   const [tableOpen, setTableOpen] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const fmt = (value: number) => formatTokenCount(value, exact);
 
   // In Costs mode with no priced families the series falls back to the
   // token ranking, so the chart draws a flat zero line (with a note) instead
@@ -63,7 +70,7 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
 
   const xAt = (index: number) => PLOT_LEFT + (stack.length > 1 ? index * step : PLOT_WIDTH / 2);
   const yAt = (value: number) => HEIGHT - (value / yMax) * HEIGHT;
-  const formatTick = (value: number) => (mode === 'tokens' ? formatTokens(value) : formatCost(value));
+  const formatTick = (value: number) => (mode === 'tokens' ? fmt(value) : formatCost(value));
 
   const moveFocus = (next: number) => {
     const clamped = Math.max(0, Math.min(stack.length - 1, next));
@@ -117,7 +124,9 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
             <button
               key={value}
               type="button"
-              className={[styles.toggleBtn, mode === value && styles.toggleActive].filter(Boolean).join(" ")}
+              className={[styles.toggleBtn, mode === value && styles.toggleActive]
+                .filter(Boolean)
+                .join(' ')}
               aria-pressed={mode === value}
               onClick={() => setMode(value)}
             >
@@ -186,7 +195,7 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
               <rect
                 key={point.hour}
                 tabIndex={index === focusedPoint ? 0 : -1}
-                aria-label={`${point.label}: ${mode === 'tokens' ? formatTokens(point.total) : formatCost(point.total)}${index === stack.length - 1 && lastPartial ? ` (${t('usage.chart_partial')})` : ''}`}
+                aria-label={`${point.label}: ${mode === 'tokens' ? fmt(point.total) : formatCost(point.total)}${index === stack.length - 1 && lastPartial ? ` (${t('usage.chart_partial')})` : ''}`}
                 x={xAt(index) - step / 2}
                 y={0}
                 width={step}
@@ -234,8 +243,12 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
                 {hoveredIsPartial ? ` (${t('usage.chart_partial')})` : ''}
               </div>
               <div className={styles.tooltipRow}>
-                <span>{mode === 'tokens' ? t('usage.chart_mode_tokens') : t('usage.chart_mode_costs')}</span>
-                <strong>{mode === 'tokens' ? formatTokens(hoveredPoint.total) : formatCost(hoveredPoint.total)}</strong>
+                <span>
+                  {mode === 'tokens' ? t('usage.chart_mode_tokens') : t('usage.chart_mode_costs')}
+                </span>
+                <strong>
+                  {mode === 'tokens' ? fmt(hoveredPoint.total) : formatCost(hoveredPoint.total)}
+                </strong>
               </div>
               {mode === 'tokens' && hoveredPoint.cost > 0 && (
                 <div className={styles.tooltipRow}>
@@ -252,7 +265,7 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
                       <i style={{ background: entry.color }} />
                       {entry.family}
                     </span>
-                    <span>{mode === 'tokens' ? formatTokens(value) : formatCost(value)}</span>
+                    <span>{mode === 'tokens' ? fmt(value) : formatCost(value)}</span>
                   </div>
                 );
               })}
@@ -266,8 +279,7 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
               </span>
             ))}
             <span className={styles.peakLabel}>
-              {t('usage.chart_peak')}{' '}
-              {mode === 'tokens' ? formatTokens(maxTotal) : formatCost(maxTotal)}
+              {t('usage.chart_peak')} {mode === 'tokens' ? fmt(maxTotal) : formatCost(maxTotal)}
             </span>
           </div>
           <details
@@ -280,7 +292,9 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
               <table aria-label={t('usage.trend_title')}>
                 <thead>
                   <tr>
-                    <th scope="col">{granularity === 'hourly' ? t('usage.chart_hour') : t('usage.chart_day')}</th>
+                    <th scope="col">
+                      {granularity === 'hourly' ? t('usage.chart_hour') : t('usage.chart_day')}
+                    </th>
                     <th scope="col">{t('usage.chart_mode_tokens')}</th>
                     <th scope="col">{t('usage.kpi_cost')}</th>
                   </tr>
@@ -289,7 +303,7 @@ export function UsageTrendChart({ timeline, granularity, skeleton }: UsageTrendC
                   {stack.map((point) => (
                     <tr key={point.hour}>
                       <th scope="row">{point.label}</th>
-                      <td>{formatTokens(point.tokens)}</td>
+                      <td>{fmt(point.tokens)}</td>
                       <td>{formatCost(point.cost)}</td>
                     </tr>
                   ))}

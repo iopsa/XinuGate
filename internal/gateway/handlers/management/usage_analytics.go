@@ -65,7 +65,13 @@ import (
 // ---------------------------------------------------------------------------
 
 type usageAnalyticsSummary struct {
-	TotalRequests                  int64   `json:"total_requests"`
+	TotalRequests int64 `json:"total_requests"`
+	// FailedRequests feeds the retained Success Rate KPI. Bucket mode
+	// sums Bucket.Failed (executor-reported failures); key-filtered
+	// mode counts request-log rows with HTTP status >= 400 (the only
+	// failure signal a log row carries) — the two definitions can differ
+	// by a row or two, exactly like the bucket-vs-log totals.
+	FailedRequests                 int64   `json:"failed_requests"`
 	PromptTokens                   int64   `json:"prompt_tokens"`
 	CompletionTokens               int64   `json:"completion_tokens"`
 	TotalTokens                    int64   `json:"total_tokens"`
@@ -99,14 +105,19 @@ type usageAnalyticsDailyPoint struct {
 }
 
 type usageAnalyticsModelRow struct {
-	Model            string  `json:"model"`
-	Provider         string  `json:"provider"`
-	Requests         int64   `json:"requests"`
-	PromptTokens     int64   `json:"prompt_tokens"`
-	CompletionTokens int64   `json:"completion_tokens"`
-	TotalTokens      int64   `json:"total_tokens"`
-	Cost             float64 `json:"cost"`
-	Pct              float64 `json:"pct"`
+	Model            string `json:"model"`
+	Provider         string `json:"provider"`
+	Requests         int64  `json:"requests"`
+	PromptTokens     int64  `json:"prompt_tokens"`
+	CompletionTokens int64  `json:"completion_tokens"`
+	TotalTokens      int64  `json:"total_tokens"`
+	// CachedTokens renders the cache sub-row under the Input column of
+	// the Model Breakdown table. It is the bucket cached_tokens (or the
+	// request-log cache_read in key-filtered mode), already accumulated
+	// for the summary — no extra query.
+	CachedTokens int64   `json:"cached_tokens"`
+	Cost         float64 `json:"cost"`
+	Pct          float64 `json:"pct"`
 }
 
 type usageAnalyticsAccountRow struct {
@@ -452,10 +463,17 @@ func aggregateUsageAnalytics(buckets []usagehistory.Bucket, logs []*usagehistory
 		dates[day] = struct{}{}
 	}
 
+	// Failed requests, accumulated outside addRow: the two sources carry
+	// different failure signals (see FailedRequests on the summary).
+	var failed int64
+
 	if keyFiltered {
 		for _, row := range keyLogs {
 			ts := time.UnixMilli(row.Timestamp).In(time.Local)
 			addRow(localDay(ts), ts.Weekday(), row.Provider, row.Model, 1, row.TokensIn, row.TokensOut, row.TokensIn+row.TokensOut, row.EstimatedCost(), row.CacheRead)
+			if row.Status >= 400 {
+				failed++
+			}
 			if firstReq.IsZero() || ts.Before(firstReq) {
 				firstReq = ts
 			}
@@ -467,6 +485,7 @@ func aggregateUsageAnalytics(buckets []usagehistory.Bucket, logs []*usagehistory
 		for _, b := range winBuckets {
 			ts := time.Unix(b.Hour, 0).In(time.Local)
 			addRow(localDay(ts), ts.Weekday(), b.Provider, b.Model, b.Requests, b.InputTokens, b.OutputTokens, b.TotalTokens, b.CostUSD, b.CachedTokens)
+			failed += b.Failed
 			if firstReq.IsZero() || ts.Before(firstReq) {
 				firstReq = ts
 			}
@@ -504,6 +523,7 @@ func aggregateUsageAnalytics(buckets []usagehistory.Bucket, logs []*usagehistory
 
 	summary := usageAnalyticsSummary{
 		TotalRequests:                  totals.Requests,
+		FailedRequests:                 failed,
 		PromptTokens:                   totals.Prompt,
 		CompletionTokens:               totals.Completion,
 		TotalTokens:                    totals.Total,
@@ -573,7 +593,7 @@ func aggregateUsageAnalytics(buckets []usagehistory.Bucket, logs []*usagehistory
 		resp.ByModel = append(resp.ByModel, usageAnalyticsModelRow{
 			Model: parts[1], Provider: modelProvider[mk],
 			Requests: acc.Requests, PromptTokens: acc.Prompt, CompletionTokens: acc.Completion,
-			TotalTokens: acc.Total, Cost: acc.Cost, Pct: pct,
+			TotalTokens: acc.Total, CachedTokens: acc.Cached, Cost: acc.Cost, Pct: pct,
 		})
 	}
 	sort.Slice(resp.ByModel, func(i, j int) bool {
@@ -880,7 +900,8 @@ func (h *Handler) GetUsageAnalytics(c *gin.Context) {
 // GetUsageRequestsByProviderDate serves
 // GET /v0/management/usage-requests-by-provider-date.
 // Query params: range (same values as the analytics endpoint, default
-// 30d) OR date (YYYY-MM-DD local; when set it replaces the range).
+// 30d; startDate/endDate for custom) OR date (YYYY-MM-DD local; when set
+// it replaces the range).
 // Response: {rows: [{date, provider, requests, promptTokens,
 // completionTokens, totalTokens}]}, date desc, requests desc.
 func (h *Handler) GetUsageRequestsByProviderDate(c *gin.Context) {
@@ -899,7 +920,10 @@ func (h *Handler) GetUsageRequestsByProviderDate(c *gin.Context) {
 		win = analyticsWindow{Range: "custom", Start: day, End: day.AddDate(0, 0, 1)}
 	} else {
 		var err error
-		win, err = resolveAnalyticsWindow(c.Query("range"), "", "", time.Now())
+		// Custom ranges need their dates too: without them a custom
+		// range 400s, which would break the provider-date table exactly
+		// when the page is on a custom range.
+		win, err = resolveAnalyticsWindow(c.Query("range"), c.Query("startDate"), c.Query("endDate"), time.Now())
 		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
