@@ -391,55 +391,6 @@ export function DonutCard({
 }
 
 // ---------------------------------------------------------------------------
-// Service Tier Breakdown (§4.6): exactly one standard row by convention.
-// ---------------------------------------------------------------------------
-
-export function ServiceTierCard({ data, exact }: { data: UsageAnalytics; exact: boolean }) {
-  const { t } = useTranslation();
-  const rows = data.byServiceTier;
-  if (rows.length === 0) return null;
-  const totalRequests = data.summary.totalRequests;
-  const totalCost = data.summary.totalCost;
-  return (
-    <section className={styles.card}>
-      <header className={styles.cardHeader}>
-        <div>
-          <h2>{t('usage.analytics_tier_title')}</h2>
-          <p>{t('usage.analytics_tier_description')}</p>
-        </div>
-      </header>
-      {rows.map((row) => {
-        const share = totalRequests > 0 ? (row.requests / totalRequests) * 100 : 0;
-        const costShare = totalCost > 0 ? (row.cost / totalCost) * 100 : 0;
-        return (
-          <div key={row.serviceTier} className={styles.tierRow}>
-            <div className={styles.tierHead}>
-              <i className={styles.dot_standard} />
-              <span className={styles.tierLabel}>
-                {row.serviceTier.charAt(0).toUpperCase() + row.serviceTier.slice(1)}
-              </span>
-              <strong>
-                {t('usage.analytics_tier_requests', {
-                  count: row.requests,
-                  tokens: formatTokenCount(row.totalTokens, exact),
-                })}
-              </strong>
-              <em>{formatCost(row.cost)}</em>
-            </div>
-            <div className={styles.tierSub}>
-              <span>{t('usage.analytics_tier_cost_share', { pct: costShare.toFixed(1) })}</span>
-            </div>
-            <div className={styles.segmentTrack}>
-              <span className={styles.fill_standard} style={{ width: `${share}%` }} />
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Model Usage Over Time: stacked area per model (§4.7), 240px.
 // ---------------------------------------------------------------------------
 

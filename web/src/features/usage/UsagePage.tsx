@@ -12,13 +12,7 @@ import { useUsageOverview } from './useUsageOverview';
 import { useUsageAnalytics } from './useUsageAnalytics';
 import { AnalyticsFilterBar, type CustomRangeValue } from './AnalyticsFilterBar';
 import { AnalyticsKpiStrip, CompactStatGrid, EvidenceNotice } from './AnalyticsKpis';
-import {
-  ActivityHeatmap,
-  DailyTrendChart,
-  DonutCard,
-  ModelOverTimeChart,
-  ServiceTierCard,
-} from './AnalyticsCharts';
+import { ActivityHeatmap, DailyTrendChart, DonutCard, ModelOverTimeChart } from './AnalyticsCharts';
 import {
   ApiKeyBreakdownTable,
   ModelBreakdownTable,
@@ -610,7 +604,6 @@ export function UsagePage() {
                   emptyText={t('usage.analytics_no_cost_data')}
                 />
               </div>
-              <ServiceTierCard data={analytics} exact={exact} />
               <ModelOverTimeChart data={analytics} exact={exact} />
               <div className={styles.dashboardGrid}>
                 <DonutCard

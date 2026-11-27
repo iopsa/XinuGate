@@ -1253,53 +1253,6 @@ $bar-cached: #d99a3c;
 .trendBarInput { fill: $bar-input; }
 .trendBarOutput { fill: $bar-output; }
 
-.tierRow {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.tierHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
-
-  strong {
-    color: var(--text-secondary);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  em {
-    color: var(--text-tertiary);
-    font-style: normal;
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.tierLabel {
-  flex: 1;
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.tierSub {
-  color: var(--text-tertiary);
-  font-size: 10.5px;
-}
-
-.dot_standard {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  flex: none;
-  border-radius: 2px;
-  background: var(--text-quaternary);
-}
-
-.fill_standard { background: var(--text-quaternary); }
 .fill_share { background: $bar-input; }
 
 .legendScroll {
