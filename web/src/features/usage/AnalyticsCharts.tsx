@@ -144,8 +144,13 @@ export function DailyTrendChart({ data, exact }: { data: UsageAnalytics; exact: 
   const hasData = maxTotal > 0;
   const barWidth = points.length > 0 ? (TREND_PLOT / points.length) * 0.7 : 0;
 
+  // Band scale: bar centres sit half a slot inside the plot edges, so a
+  // bar never overflows into the Y-axis label gutter or past the viewBox
+  // edge. n = 1 keeps the old centre (56 + 540 / 2 = 326).
   const xAt = (index: number) =>
-    TREND_LEFT + (points.length > 1 ? (index * TREND_PLOT) / (points.length - 1) : TREND_PLOT / 2);
+    points.length > 0
+      ? TREND_LEFT + ((index + 0.5) * TREND_PLOT) / points.length
+      : TREND_LEFT + TREND_PLOT / 2;
   const yAt = (value: number) => TREND_HEIGHT - (yMax > 0 ? (value / yMax) * TREND_HEIGHT : 0);
   const costYAt = (value: number) =>
     TREND_HEIGHT - (maxCost > 0 ? (value / maxCost) * TREND_HEIGHT : 0);
