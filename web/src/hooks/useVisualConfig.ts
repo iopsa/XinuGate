@@ -18,6 +18,7 @@ import type {
   PayloadParamValueType,
   PayloadRule,
   RoutingStrategy,
+  SessionAffinityRebindOn,
   VisualConfigValues,
   VisualConfigValidationErrors,
   PayloadParamValidationErrorCode,
@@ -564,6 +565,14 @@ export function parseRoutingStrategy(raw: unknown): RoutingStrategy {
   }
   if (['fill-first', 'fillfirst', 'ff'].includes(normalized)) return 'fill-first';
   return 'round-robin';
+}
+
+export function parseSessionAffinityRebindOn(raw: unknown): SessionAffinityRebindOn {
+  const normalized = String(raw ?? '')
+    .trim()
+    .toLowerCase();
+  if (normalized === 'quota' || normalized === 'never') return normalized;
+  return 'any';
 }
 
 export function parseDisableImageGenerationMode(raw: unknown): DisableImageGenerationMode {
@@ -1675,6 +1684,7 @@ function getNextDirtyFields(
       'routingStrategy',
       'routingSessionAffinity',
       'routingSessionAffinityTTL',
+      'routingSessionAffinityRebindOn',
     ] as Array<keyof VisualConfigValues>
   ).forEach(updateScalarDirty);
 
@@ -1977,6 +1987,9 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
     routingSessionAffinity: Boolean(routing?.['session-affinity']),
     routingSessionAffinityTTL:
       typeof routing?.['session-affinity-ttl'] === 'string' ? routing['session-affinity-ttl'] : '',
+    routingSessionAffinityRebindOn: parseSessionAffinityRebindOn(
+      routing?.['session-affinity-rebind-on']
+    ),
 
     payloadDefaultRules: parsePayloadRules(payload?.default),
     payloadDefaultRawRules: parseRawPayloadRules(payload?.['default-raw']),
@@ -2145,6 +2158,7 @@ export function useVisualConfig() {
             'routingStrategy',
             'routingSessionAffinity',
             'routingSessionAffinityTTL',
+            'routingSessionAffinityRebindOn',
           ].some((field) => dirtyFields.has(field as keyof VisualConfigValues))
         ) {
           ensureMapInDoc(doc, ['routing']);
@@ -2509,7 +2523,8 @@ export function useVisualConfig() {
         const routingDirty =
           dirtyFields.has('routingStrategy') ||
           dirtyFields.has('routingSessionAffinity') ||
-          dirtyFields.has('routingSessionAffinityTTL');
+          dirtyFields.has('routingSessionAffinityTTL') ||
+          dirtyFields.has('routingSessionAffinityRebindOn');
         if (routingDirty) {
           ensureMapInDoc(doc, ['routing']);
           if (dirtyFields.has('routingStrategy')) {
@@ -2523,6 +2538,13 @@ export function useVisualConfig() {
               doc,
               ['routing', 'session-affinity-ttl'],
               values.routingSessionAffinityTTL
+            );
+          }
+          if (dirtyFields.has('routingSessionAffinityRebindOn')) {
+            setStringInDoc(
+              doc,
+              ['routing', 'session-affinity-rebind-on'],
+              values.routingSessionAffinityRebindOn
             );
           }
           deleteIfMapEmpty(doc, ['routing']);

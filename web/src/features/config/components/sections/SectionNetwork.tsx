@@ -10,6 +10,7 @@ import { getValidationMessage } from '../blocks/shared';
 const Icon = CONFIG_TAB_ICONS.network;
 
 type RoutingStrategy = VisualConfigValues['routingStrategy'];
+type SessionAffinityRebindOn = VisualConfigValues['routingSessionAffinityRebindOn'];
 type DisableImageGeneration = VisualConfigValues['disableImageGeneration'];
 
 /** 02  */
@@ -36,6 +37,22 @@ export function SectionNetwork({
       label: t('config_management.visual.sections.network.strategy_fill_first'),
     },
   ];
+
+  const sessionAffinityRebindOnOptions: Array<{ value: SessionAffinityRebindOn; label: string }> =
+    [
+      {
+        value: 'any',
+        label: t('config_management.visual.sections.network.session_affinity_rebind_on_any'),
+      },
+      {
+        value: 'quota',
+        label: t('config_management.visual.sections.network.session_affinity_rebind_on_quota'),
+      },
+      {
+        value: 'never',
+        label: t('config_management.visual.sections.network.session_affinity_rebind_on_never'),
+      },
+    ];
 
   const disableImageGenerationOptions: Array<{ value: DisableImageGeneration; label: string }> = [
     {
@@ -147,6 +164,17 @@ export function SectionNetwork({
           value={values.routingSessionAffinityTTL}
           onChange={(routingSessionAffinityTTL) => onChange({ routingSessionAffinityTTL })}
           disabled={disabled}
+        />
+        <SelectSetting
+          fieldId="routingSessionAffinityRebindOn"
+          label={t('config_management.visual.sections.network.session_affinity_rebind_on')}
+          description={t(
+            'config_management.visual.sections.network.session_affinity_rebind_on_hint'
+          )}
+          value={values.routingSessionAffinityRebindOn}
+          options={sessionAffinityRebindOnOptions}
+          disabled={disabled}
+          onChange={(routingSessionAffinityRebindOn) => onChange({ routingSessionAffinityRebindOn })}
         />
       </SettingList>
 

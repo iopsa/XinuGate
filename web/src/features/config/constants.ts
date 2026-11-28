@@ -161,6 +161,7 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   disableImageGeneration: ['disableImageGeneration'],
   gptImage2BaseModel: ['gptImage2BaseModel'],
   routingSessionAffinityTTL: ['routingSessionAffinityTTL'],
+  routingSessionAffinityRebindOn: ['routingSessionAffinityRebindOn'],
   forceModelPrefix: ['forceModelPrefix'],
   passthroughHeaders: ['passthroughHeaders'],
   disableCooling: ['disableCooling'],

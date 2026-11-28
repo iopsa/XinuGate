@@ -6,6 +6,7 @@ import {
   buildCompactStats,
   buildHeatmap,
   customRangePresets,
+  customRangeQueryDates,
   datetimeLocalToRFC3339,
   filterApiKeyRows,
   formatCostPrecise,
@@ -137,6 +138,35 @@ describe('datetimeLocalToRFC3339', () => {
   test('rejects garbage', () => {
     expect(datetimeLocalToRFC3339('kemarin')).toBe('');
     expect(datetimeLocalToRFC3339('')).toBe('');
+  });
+});
+
+describe('customRangeQueryDates', () => {
+  test('whole-day midnight bounds become date-only, end exclusive', () => {
+    expect(
+      customRangeQueryDates({ start: '2026-11-26T00:00', end: '2026-11-28T00:00' })
+    ).toEqual({ startDate: '2026-11-26', endDate: '2026-11-27' });
+  });
+
+  test('single-day midnight selection maps to that one day', () => {
+    expect(
+      customRangeQueryDates({ start: '2026-11-27T00:00', end: '2026-11-28T00:00' })
+    ).toEqual({ startDate: '2026-11-27', endDate: '2026-11-27' });
+  });
+
+  test('non-midnight bounds stay RFC3339', () => {
+    const { startDate, endDate } = customRangeQueryDates({
+      start: '2026-11-26T00:00',
+      end: '2026-11-27T08:30',
+    });
+    expect(startDate).toMatch(/^2026-11-26T00:00:00[+-]\d{2}:\d{2}$/);
+    expect(endDate).toMatch(/^2026-11-27T08:30:00[+-]\d{2}:\d{2}$/);
+  });
+
+  test('month boundary: end midnight rolls back to the previous month', () => {
+    expect(
+      customRangeQueryDates({ start: '2026-10-31T00:00', end: '2026-11-01T00:00' })
+    ).toEqual({ startDate: '2026-10-31', endDate: '2026-10-31' });
   });
 });
 

@@ -64,40 +64,51 @@ export function PortField({
   );
 }
 
+// P2-8: the sponsor link is a separate labelled aside row below the
+// Proxy URL field, not an `aside` inside the field row. The link itself
+// is unchanged (sponsors.ts).
+function ProxySponsorAside({ wide }: { wide?: boolean }) {
+  void wide; // SettingList may clone spanned rows with wide; ignored here.
+  const { t } = useTranslation();
+  const sponsor = SPONSORS[0];
+  if (!sponsor) return null;
+  return (
+    <div className={fieldStyles.fieldSponsorAside}>
+      <span className={fieldStyles.fieldSponsorLabel}>
+        {t('config_management.visual.sections.network.proxy_url_sponsor_label')}
+      </span>
+      <span>{t('config_management.visual.sections.network.proxy_url_sponsor_hint')}</span>
+      <a
+        className={fieldStyles.fieldSponsorLink}
+        href={sponsor.url}
+        target="_blank"
+        rel="noopener noreferrer sponsored"
+      >
+        {sponsor.logo ? (
+          <img className={fieldStyles.fieldSponsorLogo} src={sponsor.logo} alt="" />
+        ) : null}
+        {sponsor.name}
+      </a>
+    </div>
+  );
+}
+
 export function ProxyUrlField({ values, disabled, onChange, wide }: SharedFieldProps) {
   const { t } = useTranslation();
-  //  URL  wide  sponsors.ts
-  //  InfoTip aside 
-  const sponsor = SPONSORS[0];
   return (
-    <TextSetting
-      fieldId="proxyUrl"
-      wide={wide}
-      size="lg"
-      label={t('config_management.visual.sections.network.proxy_url')}
-      aside={
-        sponsor ? (
-          <>
-            {t('config_management.visual.sections.network.proxy_url_sponsor_hint')}{' '}
-            <a
-              className={fieldStyles.fieldSponsorLink}
-              href={sponsor.url}
-              target="_blank"
-              rel="noopener noreferrer sponsored"
-            >
-              {sponsor.logo ? (
-                <img className={fieldStyles.fieldSponsorLogo} src={sponsor.logo} alt="" />
-              ) : null}
-              {sponsor.name}
-            </a>
-          </>
-        ) : undefined
-      }
-      placeholder="socks5://user:pass@127.0.0.1:1080/"
-      value={values.proxyUrl}
-      onChange={(proxyUrl) => onChange({ proxyUrl })}
-      disabled={disabled}
-    />
+    <>
+      <TextSetting
+        fieldId="proxyUrl"
+        wide={wide}
+        size="lg"
+        label={t('config_management.visual.sections.network.proxy_url')}
+        placeholder="socks5://user:pass@127.0.0.1:1080/"
+        value={values.proxyUrl}
+        onChange={(proxyUrl) => onChange({ proxyUrl })}
+        disabled={disabled}
+      />
+      <ProxySponsorAside wide />
+    </>
   );
 }
 
@@ -137,6 +148,7 @@ export function LoggingToFileToggle({ values, disabled, onChange, wide }: Shared
       fieldId="loggingToFile"
       wide={wide}
       label={t('config_management.visual.sections.system.logging_to_file')}
+      description={t('config_management.visual.sections.system.logging_to_file_hint')}
       checked={values.loggingToFile}
       disabled={disabled}
       onChange={(loggingToFile) => onChange({ loggingToFile })}

@@ -10,7 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useNow } from '@/hooks/useNow';
 import { useRevealGroup } from '@/hooks/motion';
-import { useAuthStore, useQuotaStore, useThemeStore } from '@/stores';
+import { useAuthStore, useNotificationStore, useQuotaStore, useThemeStore } from '@/stores';
 import type { AuthFileItem, ResolvedTheme } from '@/types';
 import { getQuotaCacheKey } from '@/utils/quota/identity';
 import { ProviderTabs } from '@/features/authFiles/components/ProviderTabs';
@@ -50,6 +50,7 @@ const SKELETON_CARD_COUNT = 6;
 export function QuotaPage() {
   const { t } = useTranslation();
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
+  const showNotification = useNotificationStore((state) => state.showNotification);
   const resolvedTheme: ResolvedTheme = useThemeStore((state) => state.resolvedTheme);
 
   const [files, setFiles] = useState<AuthFileItem[]>([]);
@@ -229,11 +230,25 @@ export function QuotaPage() {
   const prevLoadingRef = useRef(loading);
 
 
+  // P2-10: refreshing with no credentials gave no feedback at all.
+  // Remember the click; the effect below reports it once the reload
+  // settles and the list is still empty.
+  const pendingEmptyRefreshRef = useRef(false);
+
   const handleRefreshAll = useCallback(() => {
     if (disableControls) return;
+    if (entries.length === 0) pendingEmptyRefreshRef.current = true;
     pendingRefreshRef.current = sessionGeneration;
     void loadFiles();
-  }, [disableControls, loadFiles, sessionGeneration]);
+  }, [disableControls, entries.length, loadFiles, sessionGeneration]);
+
+  useEffect(() => {
+    if (!pendingEmptyRefreshRef.current || loading) return;
+    pendingEmptyRefreshRef.current = false;
+    if (entries.length === 0 && !error) {
+      showNotification(t('quota_management.refresh_all_empty'), 'info');
+    }
+  }, [entries.length, error, loading, showNotification, t]);
 
   useEffect(() => {
     const wasLoading = prevLoadingRef.current;

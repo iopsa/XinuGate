@@ -1,5 +1,5 @@
 // Filter bar for the rebuilt Usage Overview (Omniroute §4.1): period
-// selector (1D/7D/30D/90D/YTD/All + Custom), API-key multi-select, and the
+// selector (Last 24h/7D/30D/90D/YTD/All + Custom), API-key multi-select, and the
 // Compact/Exact token display toggle. Deliberately NO provider/model/
 // account filter here (those stay in the Breakdown tab) and NO export
 // button (export stays in the Breakdown tab).
@@ -183,6 +183,7 @@ export function AnalyticsFilterBar({
               {t('usage.analytics_custom_apply')}
             </button>
           </div>
+          <p className={styles.customHint}>{t('usage.analytics_custom_wib_hint')}</p>
         </div>
       )}
 

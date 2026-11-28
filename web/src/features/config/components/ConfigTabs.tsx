@@ -16,6 +16,8 @@ export type ConfigTabsProps = {
   errorCounts: Partial<Record<ConfigTabId, number>>;
   /**  tabsuiState.resolveDirtyTabs  */
   dirtyTabs: ReadonlySet<ConfigTabId>;
+  /** Tabs holding a dirty restart-required field (uiState.resolveRestartRequiredTabs). */
+  restartRequiredTabs?: ReadonlySet<ConfigTabId>;
   disabled?: boolean;
   onChange: (id: ConfigTabId) => void;
 };
@@ -28,6 +30,7 @@ export function ConfigTabs({
   active,
   errorCounts,
   dirtyTabs,
+  restartRequiredTabs,
   disabled = false,
   onChange,
 }: ConfigTabsProps) {
@@ -98,6 +101,7 @@ export function ConfigTabs({
         const isActive = active === id;
         const errorCount = errorCounts[id] ?? 0;
         const isDirty = dirtyTabs.has(id);
+        const needsRestart = restartRequiredTabs?.has(id) ?? false;
         // P1-10: short labels keep the row inside the viewport; the
         // full section title stays in the accessible label.
         const tabFullLabel = t(`config_management.visual.sections.${id}.title`);
@@ -108,6 +112,7 @@ export function ConfigTabs({
           tabFullLabel,
           errorCount > 0 ? t('config_management.meta_errors', { count: errorCount }) : null,
           isDirty ? t('config_management.status_dirty_short') : null,
+          needsRestart ? t('config_management.settings.restart_badge') : null,
         ]
           .filter(Boolean)
           .join(', ');
@@ -138,6 +143,11 @@ export function ConfigTabs({
               </span>
             ) : null}
             {isDirty ? <span className={styles.tabDirtyDot} aria-hidden="true" /> : null}
+            {needsRestart ? (
+              <span className={styles.tabRestartMark} aria-hidden="true">
+                &#8635;
+              </span>
+            ) : null}
           </button>
         );
       })}

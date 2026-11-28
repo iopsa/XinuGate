@@ -2,13 +2,13 @@
 //  tests/configUiState.test.ts 
 
 import type { VisualConfigValidationErrors } from '@/types/visualConfig';
+import { RESTART_REQUIRED_FIELDS } from './restartRequired';
 import {
   COMMON_FIELD_IDS,
   CONFIG_SECTION_IDS,
   CONFIG_TAB_IDS,
   FIELD_VALUE_KEYS,
   SECTION_VALIDATION_FIELDS,
-  type ConfigEditorMode,
   type ConfigTabId,
 } from './constants';
 import { CONFIG_FIELD_SEARCH_INDEX, type VisualSectionId } from './searchIndex';
@@ -47,6 +47,20 @@ export function resolveDirtyTabs(dirtyFields: ReadonlySet<string>): ReadonlySet<
     if (COMMON_FIELD_ID_SET.has(fieldId)) tabs.add('common');
   }
   return tabs;
+}
+
+/**
+ * Tabs holding a dirty restart-required field (host, port, tlsEnable,
+ * commercialMode). Reuses resolveDirtyTabs, so host/port — rendered in
+ * both Common and Connectivity — mark both tabs, exactly like the dirty
+ * dot does.
+ */
+export function resolveRestartRequiredTabs(
+  dirtyFields: ReadonlySet<string>
+): ReadonlySet<ConfigTabId> {
+  return resolveDirtyTabs(
+    new Set([...dirtyFields].filter((field) => RESTART_REQUIRED_FIELDS.has(field)))
+  );
 }
 
 /**  tab payload  1 */
@@ -254,11 +268,6 @@ export function buildHeaderMeta(input: HeaderMetaInput): HeaderMetaSegment[] {
     segments.push({ key: status.key, labelKey: 'config_management.meta_synced', tone: 'ok' });
   }
   return segments;
-}
-
-/** localStorage / */
-export function readSavedMode(raw: string | null): ConfigEditorMode {
-  return raw === 'source' ? 'source' : 'visual';
 }
 
 export function readSavedSection(raw: string | null): ConfigTabId {

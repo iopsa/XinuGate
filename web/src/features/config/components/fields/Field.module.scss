@@ -353,6 +353,28 @@
   height: 13px;
 }
 
+/* P2-8: sponsor note as its own full-width row below the Proxy URL field,
+   clearly labelled and visually separate from the field itself. */
+.fieldSponsorAside {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  padding: 10px 18px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+  box-shadow: 0 1px 0 var(--border-color);
+}
+
+.fieldSponsorLabel {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 /* ----------  ---------- */
 
 .fieldAnchor {

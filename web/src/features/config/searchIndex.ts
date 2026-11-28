@@ -437,6 +437,13 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     yamlKeys: ['routing', 'session-affinity-ttl'],
   },
   {
+    fieldId: 'routingSessionAffinityRebindOn',
+    sectionId: 'network',
+    labelKey: L('sections.network.session_affinity_rebind_on'),
+    hintKey: L('sections.network.session_affinity_rebind_on_hint'),
+    yamlKeys: ['routing', 'session-affinity-rebind-on'],
+  },
+  {
     fieldId: 'forceModelPrefix',
     sectionId: 'network',
     labelKey: L('sections.network.force_model_prefix'),

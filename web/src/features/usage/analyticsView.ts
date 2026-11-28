@@ -157,6 +157,37 @@ export function datetimeLocalToRFC3339(value: string): string {
   return `${year}-${month}-${day}T${hours}:${minutes}:${String(seconds ?? '00').padStart(2, '0')}${offset}`;
 }
 
+// Converts a custom range (datetime-local strings) to the ?startDate=/
+// ?endDate= query values. When both bounds are exactly browser-local
+// midnight, the range is a whole-day selection (e.g. the Yesterday
+// preset): send date-only values — endDate is the last included day, so
+// the exclusive midnight end maps to the day before it — and let the
+// backend's date-only path (end day inclusive) interpret it in
+// server-local days. An RFC3339 midnight would be midnight in the
+// browser's zone, which is 07:00 WIB and pulls an extra local day into
+// the window. Any other range keeps RFC3339.
+export function customRangeQueryDates(custom: { start: string; end: string }): {
+  startDate: string;
+  endDate: string;
+} {
+  const midnight = /^(\d{4})-(\d{2})-(\d{2})T00:00(?::00)?$/;
+  const startMatch = midnight.exec(custom.start.trim());
+  const endMatch = midnight.exec(custom.end.trim());
+  if (startMatch && endMatch) {
+    const startDate = `${startMatch[1]}-${startMatch[2]}-${startMatch[3]}`;
+    const endDay = new Date(Number(endMatch[1]), Number(endMatch[2]) - 1, Number(endMatch[3]));
+    endDay.setDate(endDay.getDate() - 1);
+    const endDate = localDayString(endDay);
+    if (endDate >= startDate) return { startDate, endDate };
+    // Degenerate same-day midnights: fall through to RFC3339, which the
+    // existing validation rejects instead of inventing a range.
+  }
+  return {
+    startDate: datetimeLocalToRFC3339(custom.start),
+    endDate: datetimeLocalToRFC3339(custom.end),
+  };
+}
+
 export function formatCustomLabel(startRFC3339: string, endRFC3339: string): string {
   const format = (value: string): string => {
     const date = new Date(value);

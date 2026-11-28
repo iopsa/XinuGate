@@ -23,6 +23,7 @@ import {
   countTotalErrors,
   readSavedSection,
   resolveDirtyTabs,
+  resolveRestartRequiredTabs,
   resolveStatus,
 } from './uiState';
 import { findConfigFieldById } from './searchIndex';
@@ -186,6 +187,10 @@ export function ConfigPage() {
     [visualHasPayloadValidationErrors, visualValidationErrors]
   );
   const dirtyTabs = useMemo(() => resolveDirtyTabs(visualDirtyFields), [visualDirtyFields]);
+  const restartRequiredTabs = useMemo(
+    () => resolveRestartRequiredTabs(visualDirtyFields),
+    [visualDirtyFields]
+  );
   const totalErrors = useMemo(
     () => countTotalErrors(visualValidationErrors, visualHasPayloadValidationErrors),
     [visualHasPayloadValidationErrors, visualValidationErrors]
@@ -291,6 +296,7 @@ export function ConfigPage() {
           active={activeSection}
           errorCounts={errorCounts}
           dirtyTabs={dirtyTabs}
+          restartRequiredTabs={restartRequiredTabs}
           disabled={doc.saving || doc.loading}
           onChange={handleSectionChange}
         />

@@ -15,7 +15,9 @@ export function OAuthErrorRulesEditor({
 }) {
   const { t } = useTranslation();
   const listId = useId();
-  const [selection, setSelection] = useState('copilot');
+  // P2-7: no preselected channel — a 'copilot' default looked like a saved
+  // rule. The editor stays disabled until the user picks/enters a channel.
+  const [selection, setSelection] = useState('');
   const normalized = selection.trim().toLowerCase();
   const current =
     value.find(({ channel }) => channel === selection) ??
@@ -32,6 +34,7 @@ export function OAuthErrorRulesEditor({
         id={listId + '-channel'}
         list={listId}
         value={selection}
+        placeholder={t('config_management.visual.additions.oauthErrorRules.channel_placeholder')}
         onChange={(event) => setSelection(event.target.value)}
         disabled={disabled}
         spellCheck={false}

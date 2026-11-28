@@ -341,9 +341,20 @@ func localMidnight(t time.Time) time.Time {
 // localDaysInWindow lists every local calendar day overlapped by the
 // window, ascending. A relative window ending "now" ends on today; a
 // custom window ending at local midnight ends on the previous day.
+//
+// The one-day step back applies ONLY when End is exactly server-local
+// midnight: that is the date-only custom path (end day inclusive, +1 day
+// in resolveAnalyticsWindow). An RFC3339 end that is midnight in some
+// other zone is 07:00 local in WIB, not midnight, so it keeps its own
+// day — callers that mean whole days must send date-only values (see
+// customRangeQueryDates in web/src/features/usage/analyticsView.ts).
 func localDaysInWindow(win analyticsWindow) []string {
 	first := localMidnight(win.Start)
-	last := localMidnight(win.End.Add(-time.Second))
+	end := win.End
+	if end.Equal(localMidnight(end)) {
+		end = end.Add(-time.Second)
+	}
+	last := localMidnight(end)
 	var days []string
 	for d := first; !d.After(last); d = d.AddDate(0, 0, 1) {
 		days = append(days, d.Format("2006-01-02"))

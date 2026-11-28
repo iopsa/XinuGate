@@ -20,7 +20,7 @@ import {
   ProviderDateTable,
 } from './AnalyticsTables';
 import {
-  datetimeLocalToRFC3339,
+  customRangeQueryDates,
   LEGACY_PERIOD_FOR_RANGE,
   sliceDonut,
   TOKEN_DISPLAY_MODE_KEY,
@@ -434,8 +434,8 @@ export function UsagePage() {
     streamStatus,
   } = useUsageAnalytics({
     range,
-    startDate: range === 'custom' ? datetimeLocalToRFC3339(custom.start) : '',
-    endDate: range === 'custom' ? datetimeLocalToRFC3339(custom.end) : '',
+    startDate: range === 'custom' ? customRangeQueryDates(custom).startDate : '',
+    endDate: range === 'custom' ? customRangeQueryDates(custom).endDate : '',
     apiKeyIds: selectedKeyIds,
     providerDate: providerDateFilter,
   });

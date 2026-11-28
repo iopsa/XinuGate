@@ -132,6 +132,16 @@
   flex-shrink: 0;
 }
 
+/* P2-6: restart-required marker -- a hollow-ish glyph, distinct from the
+   solid dirty dot, shown when a tab holds a dirty restart-required field. */
+.tabRestartMark {
+  color: var(--amber-color);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tab,
   .tab::after {

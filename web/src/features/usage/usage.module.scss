@@ -987,6 +987,13 @@ $bar-cached: #d99a3c;
   }
 }
 
+.customHint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .applyBtn {
   min-height: 30px;
   padding: 0 12px;

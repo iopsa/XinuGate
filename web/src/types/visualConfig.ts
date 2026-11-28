@@ -5,6 +5,7 @@ export type OAuthChannelRules = { channel: string; rules: ErrorRuleDraft[] };
 export type PayloadParamValueType = 'string' | 'number' | 'boolean' | 'json';
 export type DisableImageGenerationMode = 'false' | 'true' | 'chat' | 'passthrough';
 export type RoutingStrategy = 'round-robin' | 'weighted-round-robin' | 'fill-first';
+export type SessionAffinityRebindOn = 'any' | 'quota' | 'never';
 export type PluginStoreAuthType = 'none' | 'bearer' | 'basic' | 'header' | 'github-token';
 export type PluginStoreAuthApplyTo = 'registry' | 'metadata' | 'artifact';
 export type PayloadParamValidationErrorCode =
@@ -233,6 +234,7 @@ export type VisualConfigValues = {
   routingStrategy: RoutingStrategy;
   routingSessionAffinity: boolean;
   routingSessionAffinityTTL: string;
+  routingSessionAffinityRebindOn: SessionAffinityRebindOn;
   wsAuth: boolean;
   antigravitySensitiveWordsReplace: Record<string, string>;
   devinSensitiveWordsReplace: Record<string, string>;
@@ -343,6 +345,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   routingStrategy: 'round-robin',
   routingSessionAffinity: false,
   routingSessionAffinityTTL: '',
+  routingSessionAffinityRebindOn: 'any',
   wsAuth: true,
   antigravitySensitiveWordsReplace: {},
   devinSensitiveWordsReplace: {},

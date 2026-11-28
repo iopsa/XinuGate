@@ -137,6 +137,43 @@ func TestResolveAnalyticsWindow(t *testing.T) {
 	}
 }
 
+// TestLocalDaysInWindowMidnightEnd (P2-12): the -1s step in
+// localDaysInWindow applies only when End is exactly server-local
+// midnight. Server local time is WIB here (as in the other tests).
+// A UTC-midnight RFC3339 end is 07:00 WIB, so the end day is still
+// covered — that is why whole-day selections must be sent date-only.
+func TestLocalDaysInWindowMidnightEnd(t *testing.T) {
+	now := time.Date(2026, 11, 27, 19, 0, 0, 0, time.Local)
+
+	// Yesterday as picked by a UTC browser: 26 Nov 00:00Z .. 27 Nov 00:00Z.
+	win, err := resolveAnalyticsWindow("custom", "2026-11-26T00:00:00Z", "2026-11-27T00:00:00Z", now)
+	if err != nil {
+		t.Fatalf("custom RFC3339: %v", err)
+	}
+	if days := localDaysInWindow(win); len(days) != 2 {
+		t.Fatalf("RFC3339 UTC-midnight window covers %v, want [2026-11-26 2026-11-27]", days)
+	}
+
+	// The same selection sent date-only (what the frontend now does):
+	// exactly one local day.
+	win, err = resolveAnalyticsWindow("custom", "2026-11-26", "2026-11-26", now)
+	if err != nil {
+		t.Fatalf("custom date-only: %v", err)
+	}
+	if days := localDaysInWindow(win); len(days) != 1 || days[0] != "2026-11-26" {
+		t.Fatalf("date-only window covers %v, want [2026-11-26]", days)
+	}
+
+	// Two whole days date-only: exactly two local days.
+	win, err = resolveAnalyticsWindow("custom", "2026-11-25", "2026-11-26", now)
+	if err != nil {
+		t.Fatalf("custom date-only 2d: %v", err)
+	}
+	if days := localDaysInWindow(win); len(days) != 2 {
+		t.Fatalf("date-only 2-day window covers %v, want 2 days", days)
+	}
+}
+
 func TestAggregateUsageAnalyticsBuckets(t *testing.T) {
 	now := time.Now()
 	day0 := localMidnight(now)
