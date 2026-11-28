@@ -228,6 +228,13 @@
   line-height: 1.5;
 }
 
+.rowWarning {
+  color: var(--warning-color);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
 .rowControl {
   position: relative;
   display: flex;

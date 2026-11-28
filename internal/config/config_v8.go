@@ -1109,6 +1109,27 @@ func ValidateV8Config(data []byte) error {
 		return err
 	}
 	root = expandConfigAliases(root)
+	// TLS without a certificate/key pair cannot start: Server.Start fails
+	// when tls.enable is true and either path is empty. Reject the save
+	// instead of persisting a config that bricks the next restart. There is
+	// no environment fallback for these paths, so an empty value in the
+	// document is always fatal. (The panel blocks this in the UI too;
+	// this is the defense-in-depth check for raw YAML uploads.)
+	if enabledNode := yamlPath(root, "server.tls.enable"); enabledNode != nil {
+		var enabled bool
+		if errDecode := enabledNode.Decode(&enabled); errDecode == nil && enabled {
+			var cert, key string
+			if certNode := yamlPath(root, "server.tls.cert"); certNode != nil {
+				_ = certNode.Decode(&cert)
+			}
+			if keyNode := yamlPath(root, "server.tls.key"); keyNode != nil {
+				_ = keyNode.Decode(&key)
+			}
+			if strings.TrimSpace(cert) == "" || strings.TrimSpace(key) == "" {
+				return fmt.Errorf("tls is enabled but tls.cert or tls.key is empty; the server cannot start with TLS enabled and no certificate")
+			}
+		}
+	}
 	for _, path := range append(append([]configPath(nil), v8Paths...), v8Aliases...) {
 		if legacyPath(root, path.old) != nil {
 			return fmt.Errorf("legacy field %s is not accepted by v8; use %s", path.old, path.current)

@@ -349,7 +349,22 @@ func redactConfigV8Secrets(root *yaml.Node) {
 }
 
 func restoreConfigV8Secrets(root, before *yaml.Node) {
+	// A redacted path that is absent or empty in the uploaded document keeps
+	// its stored value: the editor never saw the secret, so an absent value
+	// means "unchanged" (this is what makes an untouched round-trip safe).
+	// A non-empty value is a deliberate rotation typed by the user — e.g. a
+	// new management key in the Config Panel — and is kept. This matches
+	// restoreAPIKeys, which already keeps real new keys and only replaces
+	// masked placeholders.
+	//
+	// This is a round-trip safety net, not an authorization boundary: a
+	// client that can authenticate to the management API can already write
+	// any value to these paths by uploading without X-Redact-Secrets (the
+	// restore step is skipped entirely then).
 	for _, path := range redactedConfigV8Paths {
+		if incoming := configV8Node(root, path); incoming != nil && incoming.Kind == yaml.ScalarNode && strings.TrimSpace(incoming.Value) != "" {
+			continue
+		}
 		if old := configV8Node(before, path); old != nil {
 			setConfigV8Path(root, path, cloneConfigV8Node(old))
 		} else {

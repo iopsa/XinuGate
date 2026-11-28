@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
+	"xinugate/internal/config/appenv"
 	"xinugate/internal/logging"
 )
 
@@ -242,6 +244,25 @@ func (h *Handler) PutConsoleLogLevel(c *gin.Context) {
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
+	}
+
+	// Persist the choice in settings so it survives restarts (P0-9).
+	// Best-effort: the runtime change above already succeeded, so a store
+	// failure must not fail the request. A missing store (file-backed
+	// deployments without SQLite) simply means runtime-only.
+	if store := appenv.Default(); store != nil {
+		if err := store.SetSetting(c.Request.Context(), "log_level", newLevel); err != nil {
+			log.WithError(err).Warn("management: failed to persist console log level")
+		}
+	}
+	// Keep the in-memory snapshot in sync, so a reload cloned from h.cfg
+	// cannot re-apply the previous persisted level before the watcher
+	// reloads from the store. LogLevel never enters the config document
+	// (yaml:"-"), so this cannot disturb the secret-restore contract.
+	if h.cfg != nil {
+		h.mu.Lock()
+		h.cfg.LogLevel = newLevel
+		h.mu.Unlock()
 	}
 
 	c.JSON(http.StatusOK, gin.H{

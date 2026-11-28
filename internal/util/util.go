@@ -54,6 +54,24 @@ func SanitizeFunctionName(name string) string {
 	return sanitized
 }
 
+// NormalizeLogLevel canonicalizes a log level name: "warning" becomes
+// "warn", "err" becomes "error". An empty or unknown value becomes "", which
+// means "no explicit level; follow the debug toggle".
+func NormalizeLogLevel(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "debug":
+		return "debug"
+	case "info":
+		return "info"
+	case "warn", "warning":
+		return "warn"
+	case "error", "err":
+		return "error"
+	default:
+		return ""
+	}
+}
+
 // SetLogLevel configures the logrus log level based on the configuration.
 // It sets the log level to DebugLevel if debug mode is enabled, otherwise to InfoLevel.
 func SetLogLevel(cfg *config.Config) {

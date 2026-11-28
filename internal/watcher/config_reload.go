@@ -14,6 +14,7 @@ import (
 	"xinugate/internal/config"
 	"xinugate/internal/config/appenv"
 	"xinugate/internal/configsource"
+	"xinugate/internal/logging"
 	"xinugate/internal/util"
 	"xinugate/internal/watcher/diff"
 
@@ -175,6 +176,12 @@ func (w *Watcher) reloadConfig() bool {
 	util.SetLogLevel(newConfig)
 	if oldConfig != nil && oldConfig.Debug != newConfig.Debug {
 		log.Debugf("log level updated - debug mode changed from %t to %t", oldConfig.Debug, newConfig.Debug)
+	}
+	// A persisted console level (chosen in the panel) still wins over the
+	// debug-derived level after a reload; LOG_LEVEL env, when set at boot,
+	// keeps winning.
+	if s := appenv.DefaultSettings(); s == nil || !s.LogLevelSet {
+		logging.ApplyPersistedLogLevel(newConfig.LogLevel)
 	}
 
 	if oldConfig != nil {

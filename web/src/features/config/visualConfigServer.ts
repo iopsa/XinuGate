@@ -158,5 +158,17 @@ export function validateVisualServer(values: VisualConfigValues): VisualConfigVa
       /^_[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,13}[a-zA-Z0-9])?\._tcp$/.test(serviceType)
         ? undefined
         : 'invalid_discovery_service_type',
+    // P0-2: TLS without a certificate/key pair bricks the next restart
+    // (Server.Start fails). Block the save instead of persisting a
+    // config that cannot boot. There is no environment fallback for
+    // these paths, so an empty value is always fatal when TLS is on.
+    tlsCert: !values.tlsEnable || values.tlsCert.trim() ? undefined : 'tls_cert_required',
+    tlsKey: !values.tlsEnable || values.tlsKey.trim() ? undefined : 'tls_key_required',
+    // P0-3: a new management key must be typed twice. Empty key means
+    // "keep the current key" and needs no confirmation.
+    rmSecretKeyConfirm:
+      values.rmSecretKey.trim() && values.rmSecretKey !== values.rmSecretKeyConfirm
+        ? 'management_key_mismatch'
+        : undefined,
   };
 }

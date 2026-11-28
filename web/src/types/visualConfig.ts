@@ -34,6 +34,9 @@ export type VisualConfigFieldPath =
   | 'codexLiveMediaRelayUDPPortMax'
   | 'codexLiveMediaRelayICEServers'
   | 'port'
+  | 'tlsCert'
+  | 'tlsKey'
+  | 'rmSecretKeyConfirm'
   | 'errorLogsMaxFiles'
   | 'logsMaxTotalSizeMb'
   | 'redisUsageQueueRetentionSeconds'
@@ -58,6 +61,9 @@ export type VisualConfigValidationErrorCode =
   | 'udp_port_capacity'
   | 'invalid_ice_servers'
   | 'integer_range_0_65535'
+  | 'tls_cert_required'
+  | 'tls_key_required'
+  | 'management_key_mismatch'
   | 'port_range'
   | 'integer'
   | 'non_negative_integer'
@@ -187,6 +193,12 @@ export type VisualConfigValues = {
   tlsKey: string;
   rmAllowRemote: boolean;
   rmSecretKey: string;
+  /**
+   * Confirmation for a new management key (P0-3). UI-only: it is never
+   * written to YAML, never sent to the server and never logged. It is
+   * always empty after a load and never marks the form dirty.
+   */
+  rmSecretKeyConfirm: string;
   rmDisableControlPanel: boolean;
   rmDisableAutoUpdatePanel: boolean;
   rmPanelRepo: string;
@@ -302,6 +314,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   tlsKey: '',
   rmAllowRemote: false,
   rmSecretKey: '',
+  rmSecretKeyConfirm: '',
   rmDisableControlPanel: false,
   rmDisableAutoUpdatePanel: false,
   rmPanelRepo: '',

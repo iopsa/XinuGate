@@ -11,6 +11,8 @@ import (
 	"xinugate/internal/config"
 	"xinugate/internal/config/appenv"
 	"xinugate/internal/configsource"
+	"xinugate/internal/logging"
+	"xinugate/internal/util"
 )
 
 // envOnlyKeys are the few bootstrap values that must be known before the
@@ -134,11 +136,35 @@ func (h *Handler) PutSetting(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "unknown_or_read_only_setting", "key": req.Key})
 		return
 	}
+	if req.Key == "log_level" {
+		// An empty value is allowed: it clears the override and the level
+		// follows the debug toggle again. Anything else must be a valid
+		// level; store the canonical spelling ("warn", not "warning").
+		if strings.TrimSpace(req.Value) != "" {
+			normalized := util.NormalizeLogLevel(req.Value)
+			if normalized == "" {
+				c.JSON(http.StatusBadRequest, gin.H{"error": "invalid log level: want debug, info, warn or error"})
+				return
+			}
+			req.Value = normalized
+		}
+	}
 	if err := store.SetSetting(context.Background(), req.Key, req.Value); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	h.syncSettingToDocument(req.Key, req.Value)
+	if req.Key == "log_level" {
+		// A successful settings write must have a runtime effect: apply the
+		// level now instead of waiting for the next restart or reload.
+		if strings.TrimSpace(req.Value) == "" {
+			if h.cfg != nil {
+				util.SetLogLevel(h.cfg)
+			}
+		} else if _, err := logging.SetRuntimeLogLevel(req.Value); err != nil {
+			log.WithError(err).Warn("failed to apply console log level")
+		}
+	}
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 

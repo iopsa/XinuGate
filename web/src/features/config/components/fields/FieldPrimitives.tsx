@@ -78,6 +78,11 @@ type SettingCopy = {
   aside?: ReactNode;
   error?: string;
   /**
+   * Non-blocking warning shown under the description (e.g. "requires a
+   * gateway restart"). Rendered in the warning colour, unlike `error`.
+   */
+  warning?: ReactNode;
+  /**
    * —— URL
    *  SettingList 
    */
@@ -112,6 +117,7 @@ function SettingRow({
   keepDescriptionVisible = false,
   aside,
   error,
+  warning,
   wide,
   ids,
   kind,
@@ -162,6 +168,7 @@ function SettingRow({
           </DescriptionText>
         ) : null}
         {aside ? <div className={styles.rowAside}>{aside}</div> : null}
+        {warning ? <div className={styles.rowWarning}>{warning}</div> : null}
         {error ? (
           <div id={ids.errorId} className={styles.rowError}>
             {error}

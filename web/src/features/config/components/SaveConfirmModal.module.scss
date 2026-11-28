@@ -3,3 +3,75 @@
   opacity: 0.82;
   line-height: 1.6;
 }
+
+.restartNote {
+  margin: 12px 0 0;
+  color: var(--warning-color);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.diffList {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 50vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.diffTitle {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.diffRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.diffLabel {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.diffQualifier {
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.restartBadge {
+  margin-left: 6px;
+  color: var(--warning-color);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.diffValues {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.diffOld {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.diffArrow {
+  flex-shrink: 0;
+  opacity: 0.6;
+}
+
+.diffNew {
+  font-weight: 500;
+}
+

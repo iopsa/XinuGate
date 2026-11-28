@@ -28,7 +28,7 @@ export function TerminalView({
   onLineCountChange?: (count: number) => void;
 }) {
   const { t } = useTranslation();
-  const { showNotification } = useNotificationStore();
+  const { showNotification, showConfirmation } = useNotificationStore();
   const apiBase = useAuthStore((state) => state.apiBase);
   const managementKey = useAuthStore((state) => state.managementKey);
 
@@ -151,19 +151,30 @@ export function TerminalView({
     }
   };
 
-  const handleClear = async () => {
-    try {
-      await consoleLogsApi.clearLogs();
-      setEntries([]);
-      setNextCursor('');
-      setTruncated(false);
-      showNotification(t('console.clear_success'), 'success');
-    } catch (err) {
-      showNotification(
-        `${t('console.clear_failed')}: ${err instanceof Error ? err.message : String(err)}`,
-        'error'
-      );
-    }
+  const handleClear = () => {
+    // Same confirmation pattern as Purge in RequestLogsPage: nothing is
+    // deleted until the user confirms. Cancelling sends no request and
+    // leaves the console history untouched.
+    showConfirmation({
+      title: t('console.clear_confirm_title'),
+      message: t('console.clear_confirm_message'),
+      confirmText: t('console.clear_confirm'),
+      variant: 'danger',
+      onConfirm: async () => {
+        try {
+          await consoleLogsApi.clearLogs();
+          setEntries([]);
+          setNextCursor('');
+          setTruncated(false);
+          showNotification(t('console.clear_success'), 'success');
+        } catch (err) {
+          showNotification(
+            `${t('console.clear_failed')}: ${err instanceof Error ? err.message : String(err)}`,
+            'error'
+          );
+        }
+      },
+    });
   };
 
   const handlePauseToggle = () => {

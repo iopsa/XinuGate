@@ -12,6 +12,7 @@ import (
 	"xinugate/internal/access"
 	"xinugate/internal/cache"
 	"xinugate/internal/config"
+	"xinugate/internal/config/appenv"
 	"xinugate/internal/gateway/clientip"
 	"xinugate/internal/githubauth"
 	"xinugate/internal/logging"
@@ -141,6 +142,11 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 	// Update log level dynamically when debug flag changes
 	if oldCfg == nil || oldCfg.Debug != cfg.Debug {
 		util.SetLogLevel(cfg)
+	}
+	// A persisted console level (chosen in the panel) still wins over the
+	// debug-derived level; LOG_LEVEL env, when set at boot, keeps winning.
+	if s := appenv.DefaultSettings(); s == nil || !s.LogLevelSet {
+		logging.ApplyPersistedLogLevel(cfg.LogLevel)
 	}
 
 	prevSecretEmpty := true

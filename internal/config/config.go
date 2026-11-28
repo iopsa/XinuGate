@@ -10,6 +10,13 @@ package config
 // effective value via EffectiveResponseCompression.
 type ServerResponseCompression = ResponseCompressionConfig
 
+// DefaultLogsMaxTotalSizeMB is the total log-directory size cap (in MB)
+// applied when logs-max-total-size-mb is absent from the config. It keeps
+// the log-directory cleaner active by default, so per-request log files
+// (one .log file per request) cannot fill the disk unchecked. An explicit
+// 0 still disables the cap (no limit).
+const DefaultLogsMaxTotalSizeMB = 500
+
 // Config represents the application's configuration, loaded from a YAML file.
 type Config struct {
 	// ServerResponseCompression is the JSON-visible mirror of the downstream
@@ -66,6 +73,14 @@ type Config struct {
 	// Debug enables or disables debug-level logging and other debug features.
 	Debug bool `yaml:"debug" json:"debug"`
 
+	// LogLevel is the persisted server log level chosen in the Console tab
+	// (debug, info, warn, error). It is NOT part of the config document: it
+	// lives in the SQLite settings table under the "log_level" key and is
+	// applied on top of the debug-derived level at boot and on every config
+	// reload. Empty means "follow the debug toggle". An explicit LOG_LEVEL
+	// environment variable still wins at boot.
+	LogLevel string `yaml:"-" json:"-"`
+
 	// Pprof config controls the optional pprof HTTP debug server.
 	Pprof PprofConfig `yaml:"pprof" json:"pprof"`
 
@@ -82,7 +97,8 @@ type Config struct {
 	LoggingToFile bool `yaml:"logging-to-file" json:"logging-to-file"`
 
 	// LogsMaxTotalSizeMB limits the total size (in MB) of log files under the logs directory.
-	// When exceeded, the oldest log files are deleted until within the limit. Set to 0 to disable.
+	// When exceeded, the oldest log files are deleted until within the limit.
+	// Absent from the config it defaults to DefaultLogsMaxTotalSizeMB (500); set to 0 to disable.
 	LogsMaxTotalSizeMB int `yaml:"logs-max-total-size-mb" json:"logs-max-total-size-mb"`
 
 	// ErrorLogsMaxFiles limits the number of error log files retained when request logging is disabled.

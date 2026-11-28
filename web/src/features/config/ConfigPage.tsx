@@ -26,6 +26,8 @@ import {
   resolveStatus,
 } from './uiState';
 import { findConfigFieldById } from './searchIndex';
+import { hasRestartRequiredChange } from './restartRequired';
+import { buildVisualFieldDiff, type VisualFieldChange } from './visualFieldDiff';
 import { useConfigDocument } from './hooks/useConfigDocument';
 import { useFieldJump } from './hooks/useFieldJump';
 import { ConfigHeader } from './components/ConfigHeader';
@@ -62,6 +64,7 @@ export function ConfigPage() {
 
   const {
     visualValues,
+    baselineValues,
     visualDirty,
     visualDirtyFields,
     visualParseError,
@@ -94,6 +97,11 @@ export function ConfigPage() {
     localStorage.removeItem(LEGACY_EDITOR_MODE_STORAGE_KEY);
   }, []);
 
+  // P0-3: a typed (non-empty) management key rotates the key on save;
+  // the session is logged out once the save succeeds.
+  const managementKeyChanged =
+    visualDirtyFields.has('rmSecretKey') && visualValues.rmSecretKey.trim() !== '';
+
   const doc = useConfigDocument({
     mode,
     visualDirty,
@@ -101,6 +109,7 @@ export function ConfigPage() {
     loadVisualValuesFromYaml,
     rebaseVisualValuesFromYaml,
     applyVisualChangesToYaml,
+    managementKeyChanged,
   });
 
   const disableControls = connectionStatus !== 'connected';
@@ -214,8 +223,25 @@ export function ConfigPage() {
     disabled:
       disableControls || doc.loading || doc.saving || doc.diffModalOpen || doc.recoveryRequired,
     animateIn: animateCards,
+    dirtyFields: visualDirtyFields,
     onChange: setVisualValues,
   };
+
+  const restartRequiredChange = useMemo(
+    () => hasRestartRequiredChange(visualDirtyFields),
+    [visualDirtyFields]
+  );
+
+  // P0-6: field-level diff for the save confirmation modal (baseline vs
+  // draft, dirty fields only; secrets stay masked).
+  const managementKeySet = useAuthStore((state) => state.managementKey) !== '';
+  const visualFieldDiff: VisualFieldChange[] = useMemo(
+    () =>
+      buildVisualFieldDiff(baselineValues, visualValues, visualDirtyFields, {
+        managementKeySet,
+      }),
+    [baselineValues, visualValues, visualDirtyFields, managementKeySet]
+  );
 
   const renderActiveSection = () => {
     switch (activeSection) {
@@ -300,6 +326,8 @@ export function ConfigPage() {
         onConfirm={doc.handleConfirmSave}
         onCancel={doc.closeDiff}
         loading={doc.saving}
+        hasRestartRequiredChange={restartRequiredChange}
+        changes={visualFieldDiff}
       />
     </div>
   );

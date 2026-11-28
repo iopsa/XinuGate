@@ -280,3 +280,40 @@ func TestPrepareConfigFileForUploadRefusesPlaintextKeptByReferences(t *testing.T
 		})
 	}
 }
+
+// TestLoadConfigLogsMaxTotalSizeMBDefault (P0-8): an absent
+// logs-max-total-size-mb key defaults to DefaultLogsMaxTotalSizeMB (500) so
+// the log-directory cleaner is active; an explicit 0 still means "no limit"
+// and an explicit value is honoured. Both load paths must agree.
+func TestLoadConfigLogsMaxTotalSizeMBDefault(t *testing.T) {
+	cases := []struct {
+		name string
+		doc  string
+		want int
+	}{
+		{"absent defaults to 500", "port: 20128\n", DefaultLogsMaxTotalSizeMB},
+		{"explicit 0 disables the cap", "port: 20128\nlogs-max-total-size-mb: 0\n", 0},
+		{"explicit value honoured", "port: 20128\nlogs-max-total-size-mb: 200\n", 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := LoadConfigBytes([]byte(tc.doc), false, nil)
+			if err != nil {
+				t.Fatalf("LoadConfigBytes() error = %v", err)
+			}
+			if cfg.LogsMaxTotalSizeMB != tc.want {
+				t.Fatalf("LoadConfigBytes() LogsMaxTotalSizeMB = %d, want %d", cfg.LogsMaxTotalSizeMB, tc.want)
+			}
+			parsed, err := ParseConfigBytes([]byte(tc.doc))
+			if err != nil {
+				t.Fatalf("ParseConfigBytes() error = %v", err)
+			}
+			if parsed.LogsMaxTotalSizeMB != tc.want {
+				t.Fatalf("ParseConfigBytes() LogsMaxTotalSizeMB = %d, want %d", parsed.LogsMaxTotalSizeMB, tc.want)
+			}
+		})
+	}
+	if DefaultLogsMaxTotalSizeMB != 500 {
+		t.Fatalf("DefaultLogsMaxTotalSizeMB = %d, want 500", DefaultLogsMaxTotalSizeMB)
+	}
+}

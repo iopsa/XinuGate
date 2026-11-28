@@ -196,7 +196,7 @@ func LoadConfigBytes(data []byte, optional bool, writeBack func([]byte) error) (
 	// Set defaults before unmarshal so that absent keys keep defaults.
 	cfg.Host = "" // Default empty: binds to all interfaces (IPv4 + IPv6)
 	cfg.LoggingToFile = false
-	cfg.LogsMaxTotalSizeMB = 0
+	cfg.LogsMaxTotalSizeMB = DefaultLogsMaxTotalSizeMB
 	cfg.ErrorLogsMaxFiles = 10
 	cfg.UsageStatisticsEnabled = false
 	cfg.RedisUsageQueueRetentionSeconds = 60

@@ -101,3 +101,43 @@ func TestSetRuntimeLogLevel(t *testing.T) {
 		t.Fatal("expected error for invalid log level, got nil")
 	}
 }
+
+// TestApplyPersistedLogLevel (P0-9): the persisted console level is applied
+// on top of the debug-derived level; empty/invalid values and a level that
+// already matches are no-ops.
+func TestApplyPersistedLogLevel(t *testing.T) {
+	original := GetRuntimeLogLevel()
+	defer func() {
+		_, _ = SetRuntimeLogLevel(original)
+	}()
+
+	if _, err := SetRuntimeLogLevel("info"); err != nil {
+		t.Fatalf("SetRuntimeLogLevel(info) error = %v", err)
+	}
+
+	ApplyPersistedLogLevel("error")
+	if got := GetRuntimeLogLevel(); got != "error" {
+		t.Fatalf("after ApplyPersistedLogLevel(error), level = %s, want error", got)
+	}
+
+	ApplyPersistedLogLevel("")
+	if got := GetRuntimeLogLevel(); got != "error" {
+		t.Fatalf("empty persisted level changed level to %s, want error", got)
+	}
+
+	ApplyPersistedLogLevel("bogus")
+	if got := GetRuntimeLogLevel(); got != "error" {
+		t.Fatalf("invalid persisted level changed level to %s, want error", got)
+	}
+
+	ApplyPersistedLogLevel("warning")
+	if got := GetRuntimeLogLevel(); got != "warn" {
+		t.Fatalf("after ApplyPersistedLogLevel(warning), level = %s, want warn", got)
+	}
+
+	// Same level again: no-op, no error.
+	ApplyPersistedLogLevel("warn")
+	if got := GetRuntimeLogLevel(); got != "warn" {
+		t.Fatalf("re-applying the same level changed it to %s, want warn", got)
+	}
+}

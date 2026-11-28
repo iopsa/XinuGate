@@ -14,6 +14,7 @@ export function SectionLogging({
   validationErrors,
   disabled,
   animateIn,
+  dirtyFields,
   onChange,
 }: ConfigSectionProps) {
   const { t } = useTranslation();
@@ -35,6 +36,11 @@ export function SectionLogging({
           checked={values.commercialMode}
           disabled={disabled}
           onChange={(commercialMode) => onChange({ commercialMode })}
+          warning={
+            dirtyFields?.has('commercialMode')
+              ? t('config_management.visual.restart_required_note')
+              : undefined
+          }
         />
         <LoggingToFileToggle {...fieldProps} />
       </SettingList>
@@ -44,8 +50,9 @@ export function SectionLogging({
           fieldId="logsMaxTotalSizeMb"
           size="sm"
           label={t('config_management.visual.sections.system.logs_max_size')}
+          description={t('config_management.visual.sections.system.logs_max_size_hint')}
           type="number"
-          placeholder="0"
+          placeholder="500"
           value={values.logsMaxTotalSizeMb}
           onChange={(logsMaxTotalSizeMb) => onChange({ logsMaxTotalSizeMb })}
           disabled={disabled}

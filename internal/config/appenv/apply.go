@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"xinugate/internal/config"
+	"xinugate/internal/util"
 )
 
 // SettingDef describes a SQLite-backed setting that the Web UI can edit.
@@ -21,6 +22,7 @@ type SettingDef struct {
 // making SQLite the source of truth for Web UI-editable values.
 var KnownSettings = map[string]SettingDef{
 	"debug":                                {"bool", "false", true, "Enable debug logging"},
+	"log_level":                            {"string", "", false, "Server log level chosen in Console (debug, info, warn, error); empty follows the debug toggle"},
 	"request_retry":                        {"int", "3", true, "Number of upstream retry rounds"},
 	"disable_cooling":                      {"bool", "false", true, "Disable provider cooldowns"},
 	"usage_statistics_enabled":             {"bool", "false", true, "Send anonymous usage statistics"},
@@ -72,6 +74,9 @@ func ApplyToConfig(ctx context.Context, store *Store, cfg *config.Config) error 
 	}
 	if v, ok := get("debug"); ok {
 		cfg.Debug = parseBool(v, false)
+	}
+	if v, ok := get("log_level"); ok {
+		cfg.LogLevel = util.NormalizeLogLevel(v)
 	}
 	if v, ok := get("request_retry"); ok {
 		cfg.RequestRetry = parseInt(v, cfg.RequestRetry)

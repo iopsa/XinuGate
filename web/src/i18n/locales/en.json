@@ -1068,6 +1068,8 @@
     "status_saving": "Saving configuration...",
     "status_saving_short": "Saving",
     "save_success": "Configuration saved successfully",
+    "management_key_changed_logout":
+      "Management key changed. This session is now logged out — log in again with the new key.",
     "visual_mode_unavailable": "Visual editor unavailable until YAML syntax is fixed",
     "visual_mode_unavailable_short": "YAML issue",
     "validation_blocked_short": "Fix errors",
@@ -1087,10 +1089,13 @@
     },
     "save_confirm": {
       "title": "Save configuration changes?",
-      "description": "Your changes will be applied to the gateway immediately after confirmation.",
+      "description": "Review your changes before saving. Settings marked “Restart required” only take effect after the gateway restarts.",
+      "restart_note": "These changes include settings that require a gateway restart to take effect.",
+      "changes_title": "Changes",
       "confirm": "Save changes"
     },
     "visual": {
+      "restart_required_note": "Requires a gateway restart to take effect.",
       "search": {
         "placeholder": "Search settings (label or YAML key)",
         "no_results": "No matching settings"
@@ -1138,12 +1143,25 @@
           "description": "Remote access and control panel settings",
           "allow_remote": "Allow Remote Access",
           "allow_remote_desc": "Allow management access from other hosts",
+          "allow_remote_off_confirm_title": "Turn off remote access?",
+          "allow_remote_off_confirm_message":
+            "You are connected from a remote host. If you save this change, this browser will be locked out of the management API immediately (403). Remote access can only be turned back on from the server itself.",
+          "allow_remote_off_confirm": "Turn off remote access",
           "disable_panel": "Disable Control Panel",
           "disable_panel_desc": "Disable the built-in web control panel",
+          "disable_panel_confirm_title": "Disable the control panel?",
+          "disable_panel_confirm_message":
+            "If you save this change, the web control panel will stop being served. You will only be able to manage the gateway through the API or SSH until this setting is turned back on.",
+          "disable_panel_confirm": "Disable panel",
           "disable_auto_update_panel": "Disable Panel Auto Updates",
           "disable_auto_update_panel_desc": "Download the panel when first missing, but never auto-update it from GitHub",
           "secret_key": "Management Key",
-          "secret_key_placeholder": "Set management key",
+          "secret_key_hint": "Leave empty to keep the current key. Changing the key logs out this session — log in again with the new key.",
+          "secret_key_placeholder": "Leave empty to keep the current key",
+          "secret_key_confirm": "Confirm New Management Key",
+          "secret_key_confirm_placeholder": "Type the new key again",
+          "secret_key_set": "A management key is set.",
+          "secret_key_not_set": "No management key is stored in this session.",
           "panel_repo": "Panel Repository"
         },
         "auth": {
@@ -1153,6 +1171,7 @@
         "system": {
           "debug": "Debug Mode",
           "debug_desc": "Enable verbose debug logging",
+          "debug_level_hint": "If a server log level was chosen in the Console tab, it takes precedence over this toggle.",
           "commercial_mode": "Commercial Mode",
           "commercial_mode_desc": "Disable high-overhead middleware to support high concurrency",
           "logging_to_file": "Log to File",
@@ -1189,6 +1208,7 @@
           "store_auth_header_value_env": "Header value env var",
           "store_auth_allow_insecure": "Allow insecure HTTP URLs",
           "logs_max_size": "Log File Size Limit (MB)",
+          "logs_max_size_hint": "Empty uses the 500 MB default. Oldest files are deleted first; main.log is never deleted. Set 0 for no limit.",
           "error_logs_max_files": "Retained Error Log Files",
           "usage_statistics_enabled": "Enable In-memory Usage Statistics",
           "usage_statistics_enabled_desc": "Aggregate request usage statistics in memory",
@@ -1384,6 +1404,9 @@
         "invalid_oauth_error_rules": "Check the status, matches and action for rule {{number}} in “{{channel}}”.",
         "invalid_trusted_proxies": "Each trusted proxy must be a valid IP address or CIDR.",
         "invalid_discovery_service_type": "Use _name._tcp: name must be 1–15 letters, digits or hyphens, with no leading or trailing hyphen.",
+        "tls_cert_required": "Enter a certificate file path, or turn TLS off. The server cannot start with TLS enabled and no certificate.",
+        "tls_key_required": "Enter a private key file path, or turn TLS off. The server cannot start with TLS enabled and no private key.",
+        "management_key_mismatch": "The new key and its confirmation do not match.",
         "invalid_duration": "Enter a valid duration, such as 30s or 3h",
         "positive_duration": "Enter a duration greater than zero",
         "invalid_timezone": "Enter a valid IANA timezone, such as Asia/Singapore",
@@ -1412,7 +1435,7 @@
         },
         "trustedProxies": {
           "label": "Trusted proxies",
-          "hint": "IP addresses or CIDRs; empty means forwarded headers are not trusted. Trusting all-address ranges risks client IP spoofing. Requires a backend restart."
+          "hint": "IP addresses or CIDRs; empty means forwarded headers are not trusted. Trusting all-address ranges risks client IP spoofing. Changes apply without a restart."
         },
         "discoveryEnabled": {
           "label": "Enable discovery",
@@ -3037,7 +3060,7 @@
     "pause": "Pause live tail",
     "resume": "Resume live tail",
     "server_level": "Server level",
-    "server_level_hint": "Applies immediately - lines below this level are not recorded.",
+    "server_level_hint": "Applies immediately and is saved - it survives restarts. Lines below this level are not recorded.",
     "status_lines": "{{count}} lines",
     "status_live": "live",
     "status_paused": "paused ({{missed}} missed - Resume to reload)",
@@ -3048,6 +3071,9 @@
     "history_reset": "Console history changed on the server - reloaded from the latest page.",
     "clear_success": "Console logs cleared",
     "clear_failed": "Failed to clear console logs",
+    "clear_confirm_title": "Clear console logs?",
+    "clear_confirm_message": "This deletes every line in the console history. It cannot be undone.",
+    "clear_confirm": "Clear all",
     "level_set_failed": "Failed to set log level"
   },
   "logsPage": {

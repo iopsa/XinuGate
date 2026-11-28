@@ -68,3 +68,25 @@ func writeLogFile(t *testing.T, path string, size int, modTime time.Time) {
 		t.Fatalf("set times: %v", err)
 	}
 }
+
+// TestEnforceLogDirSizeLimitNeverDeletesProtected (P0-8): when the protected
+// main.log is the only file and already exceeds the limit, the cleaner must
+// delete nothing — main.log is never removed, even if it alone is over budget.
+func TestEnforceLogDirSizeLimitNeverDeletesProtected(t *testing.T) {
+	dir := t.TempDir()
+
+	protected := filepath.Join(dir, "main.log")
+	writeLogFile(t, protected, 200, time.Unix(1, 0))
+
+	deleted, err := enforceLogDirSizeLimit(dir, 100, protected)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if deleted != 0 {
+		t.Fatalf("expected 0 deleted files, got %d", deleted)
+	}
+
+	if _, err := os.Stat(protected); err != nil {
+		t.Fatalf("expected protected main.log to remain, stat error: %v", err)
+	}
+}

@@ -1880,6 +1880,8 @@ function parseVisualValuesFromYaml(yamlContent: string): VisualConfigValues {
     rmAllowRemote: Boolean(remoteManagement?.['allow-remote']),
     rmSecretKey:
       typeof remoteManagement?.['secret-key'] === 'string' ? remoteManagement['secret-key'] : '',
+    // P0-3: the confirmation is UI-only and never comes from YAML.
+    rmSecretKeyConfirm: '',
     rmDisableControlPanel: Boolean(remoteManagement?.['disable-control-panel']),
     rmDisableAutoUpdatePanel: Boolean(remoteManagement?.['disable-auto-update-panel']),
     rmPanelRepo:
@@ -2640,6 +2642,8 @@ export function useVisualConfig() {
 
   return {
     visualValues,
+    /** Loaded baseline the draft is compared against (P0-6 save diff). */
+    baselineValues,
     visualDirty,
     /** streaming  tab  /  */
     visualDirtyFields: dirtyFields as ReadonlySet<string>,

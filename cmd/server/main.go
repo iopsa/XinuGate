@@ -824,6 +824,12 @@ func run() (exitStatus int) {
 			log.SetLevel(parsedLevel)
 		}
 	}
+	// A console log level chosen in the panel is persisted in settings and
+	// survives restarts. It wins over the debug-derived level above, but an
+	// explicit LOG_LEVEL env still wins over it.
+	if !envSettings.LogLevelSet {
+		logging.ApplyPersistedLogLevel(cfg.LogLevel)
+	}
 
 	if resolvedAuthDir, errResolveAuthDir := util.ResolveAuthDir(cfg.AuthDir); errResolveAuthDir != nil {
 		logStartupErrorf("failed to resolve auth directory: %v", errResolveAuthDir)

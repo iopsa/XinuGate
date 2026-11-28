@@ -57,38 +57,62 @@ oauth:
 		t.Fatalf("redaction removed ordinary fields:\n%s", redacted)
 	}
 
-	// A client sending the redacted document back must not erase or inject secrets.
-	var uploaded yaml.Node
-	if err := yaml.Unmarshal([]byte(redacted), &uploaded); err != nil {
-		t.Fatalf("Unmarshal(redacted) error = %v", err)
+	// A client sending the redacted document back must not lose secrets.
+	// P0-3 contract: an absent or empty secret keeps the stored value; a
+	// non-empty value is a deliberate rotation typed by the user and is kept.
+	restore := func(t *testing.T, mutate func(root *yaml.Node)) string {
+		t.Helper()
+		var uploaded yaml.Node
+		if err := yaml.Unmarshal([]byte(redacted), &uploaded); err != nil {
+			t.Fatalf("Unmarshal(redacted) error = %v", err)
+		}
+		if mutate != nil {
+			mutate(uploaded.Content[0])
+		}
+		restoreConfigV8Secrets(uploaded.Content[0], before)
+		var buf bytes.Buffer
+		encoder := yaml.NewEncoder(&buf)
+		encoder.SetIndent(2)
+		if err := encoder.Encode(&uploaded); err != nil {
+			t.Fatalf("Encode(restored) error = %v", err)
+		}
+		_ = encoder.Close()
+		return buf.String()
 	}
-	if management := configV8Node(uploaded.Content[0], []string{"management"}); management != nil {
+	setSecretKey := func(root *yaml.Node, value string) {
+		management := configV8Node(root, []string{"management"})
+		if management == nil {
+			return
+		}
 		management.Content = append(management.Content,
 			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "secret-key"},
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "injected"})
-	} else {
-		uploaded.Content[0].Content = append(uploaded.Content[0].Content,
-			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "management"},
-			&yaml.Node{Kind: yaml.MappingNode, Tag: "!!map", Content: []*yaml.Node{
-				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "secret-key"},
-				{Kind: yaml.ScalarNode, Tag: "!!str", Value: "injected"},
-			}})
+			&yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value})
 	}
-	restoreConfigV8Secrets(uploaded.Content[0], before)
-	var restored bytes.Buffer
-	restoredEncoder := yaml.NewEncoder(&restored)
-	restoredEncoder.SetIndent(2)
-	if err := restoredEncoder.Encode(&uploaded); err != nil {
-		t.Fatalf("Encode(restored) error = %v", err)
-	}
-	_ = restoredEncoder.Close()
-	result := restored.String()
+
+	unchanged := restore(t, nil)
 	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
-		if !strings.Contains(result, secret) {
-			t.Fatalf("restored document lost %q:\n%s", secret, result)
+		if !strings.Contains(unchanged, secret) {
+			t.Fatalf("restored document lost %q:\n%s", secret, unchanged)
 		}
 	}
-	if strings.Contains(result, "injected") {
-		t.Fatalf("restored document kept injected secret:\n%s", result)
+
+	// A non-empty secret-key is a deliberate rotation: it must be kept.
+	rotated := restore(t, func(root *yaml.Node) { setSecretKey(root, "rotated-key") })
+	if !strings.Contains(rotated, "rotated-key") {
+		t.Fatalf("restored document lost rotated secret-key:\n%s", rotated)
+	}
+	if strings.Contains(rotated, "server-hash") {
+		t.Fatalf("restored document kept the old secret-key after rotation:\n%s", rotated)
+	}
+	for _, secret := range []string{"client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
+		if !strings.Contains(rotated, secret) {
+			t.Fatalf("rotation lost unrelated secret %q:\n%s", secret, rotated)
+		}
+	}
+
+	// An empty secret-key keeps the stored value (empty = unchanged).
+	emptied := restore(t, func(root *yaml.Node) { setSecretKey(root, "") })
+	if !strings.Contains(emptied, "server-hash") {
+		t.Fatalf("empty secret-key did not restore the stored value:\n%s", emptied)
 	}
 }

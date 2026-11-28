@@ -9,6 +9,7 @@ import (
 	"time"
 
 	log "github.com/sirupsen/logrus"
+	"xinugate/internal/util"
 )
 
 const (
@@ -261,6 +262,29 @@ func SetRuntimeLogLevel(levelStr string) (string, error) {
 	current := GetRuntimeLogLevel()
 	log.Infof("server log level changed to %s (runtime update)", current)
 	return current, nil
+}
+
+// ApplyPersistedLogLevel re-applies a console log level persisted in settings
+// (the "log_level" setting) after the debug-derived level has been set. An
+// empty or invalid level is ignored, so the debug-derived level stands, and
+// nothing happens when the level already matches. Callers that honour an
+// explicit LOG_LEVEL environment override must skip this when the env is set:
+// the env wins at boot and a later reload must not silently undo it.
+func ApplyPersistedLogLevel(persistedLevel string) {
+	norm := util.NormalizeLogLevel(persistedLevel)
+	if norm == "" {
+		return
+	}
+	if _, err := log.ParseLevel(norm); err != nil {
+		log.WithError(err).WithField("log_level", persistedLevel).Warn("logging: ignoring invalid persisted log level")
+		return
+	}
+	if GetRuntimeLogLevel() == norm {
+		return
+	}
+	if _, err := SetRuntimeLogLevel(norm); err != nil {
+		log.WithError(err).WithField("log_level", persistedLevel).Warn("logging: failed to apply persisted log level")
+	}
 }
 
 // RegisterConsoleLogHook registers the console log buffer hook into logrus.

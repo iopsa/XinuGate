@@ -18,9 +18,11 @@ export type SharedFieldProps = {
    *  SettingList 
    */
   wide?: boolean;
+  /** Non-blocking warning rendered under the field (e.g. restart required). */
+  warning?: string;
 };
 
-export function HostField({ values, disabled, onChange, wide }: SharedFieldProps) {
+export function HostField({ values, disabled, onChange, wide, warning }: SharedFieldProps) {
   const { t } = useTranslation();
   return (
     <TextSetting
@@ -31,6 +33,7 @@ export function HostField({ values, disabled, onChange, wide }: SharedFieldProps
       value={values.host}
       onChange={(host) => onChange({ host })}
       disabled={disabled}
+      warning={warning}
     />
   );
 }
@@ -41,6 +44,7 @@ export function PortField({
   onChange,
   error,
   wide,
+  warning,
 }: SharedFieldProps & { error?: string }) {
   const { t } = useTranslation();
   return (
@@ -55,6 +59,7 @@ export function PortField({
       onChange={(port) => onChange({ port })}
       disabled={disabled}
       error={error}
+      warning={warning}
     />
   );
 }
@@ -117,6 +122,7 @@ export function DebugToggle({ values, disabled, onChange, wide }: SharedFieldPro
       fieldId="debug"
       wide={wide}
       label={t('config_management.visual.sections.system.debug')}
+      description={t('config_management.visual.sections.system.debug_level_hint')}
       checked={values.debug}
       disabled={disabled}
       onChange={(debug) => onChange({ debug })}

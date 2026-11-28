@@ -1,6 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { Collapsible } from '@/components/ui/Collapsible';
+import { useAuthStore, useNotificationStore } from '@/stores';
 import { CONFIG_TAB_ICONS, SECTION_INDEX_LABELS } from '../../constants';
+import {
+  isRemoteConnection,
+  shouldConfirmAllowRemoteOff,
+  shouldConfirmDisableControlPanel,
+} from '../../remoteSafety';
 import type { ConfigSectionProps } from '../../types';
 import { SectionCard } from '../SectionCard';
 import {
@@ -23,10 +29,57 @@ export function SectionConnectivity({
   validationErrors,
   disabled,
   animateIn,
+  dirtyFields,
   onChange,
 }: ConfigSectionProps) {
   const { t } = useTranslation();
   const fieldProps = { values, disabled, onChange };
+  const restartWarning = t('config_management.visual.restart_required_note');
+  // The server never reveals whether a key is set (the value is redacted
+  // from the config document), but this session authenticated with a key,
+  // so a stored key here means a key is set.
+  const managementKeySet = useAuthStore((state) => state.managementKey) !== '';
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
+
+  // P0-5: turning remote access OFF while connected from a remote host
+  // locks this browser out of the management API at once (403). Ask
+  // first; cancelling leaves the toggle exactly as it was. A local
+  // client is never locked out, so no dialog is needed there.
+  const handleAllowRemoteChange = (next: boolean) => {
+    const isRemote = isRemoteConnection(
+      useAuthStore.getState().apiBase,
+      window.location.hostname
+    );
+    if (!shouldConfirmAllowRemoteOff(values.rmAllowRemote, next, isRemote)) {
+      onChange({ rmAllowRemote: next });
+      return;
+    }
+    showConfirmation({
+      title: t('config_management.visual.sections.remote.allow_remote_off_confirm_title'),
+      message: t('config_management.visual.sections.remote.allow_remote_off_confirm_message'),
+      confirmText: t('config_management.visual.sections.remote.allow_remote_off_confirm'),
+      cancelText: t('common.cancel'),
+      variant: 'danger',
+      onConfirm: () => onChange({ rmAllowRemote: false }),
+    });
+  };
+
+  // P0-4: disabling the panel hides the panel itself, so ask first. The
+  // toggle only changes on confirm; cancelling leaves it exactly as it was.
+  const handleDisableControlPanelChange = (next: boolean) => {
+    if (!shouldConfirmDisableControlPanel(values.rmDisableControlPanel, next)) {
+      onChange({ rmDisableControlPanel: next });
+      return;
+    }
+    showConfirmation({
+      title: t('config_management.visual.sections.remote.disable_panel_confirm_title'),
+      message: t('config_management.visual.sections.remote.disable_panel_confirm_message'),
+      confirmText: t('config_management.visual.sections.remote.disable_panel_confirm'),
+      cancelText: t('common.cancel'),
+      variant: 'danger',
+      onConfirm: () => onChange({ rmDisableControlPanel: true }),
+    });
+  };
 
   return (
     <SectionCard
@@ -36,8 +89,15 @@ export function SectionConnectivity({
       animateIn={animateIn}
     >
       <SettingList>
-        <HostField {...fieldProps} />
-        <PortField {...fieldProps} error={getValidationMessage(t, validationErrors?.port)} />
+        <HostField
+          {...fieldProps}
+          warning={dirtyFields?.has('host') ? restartWarning : undefined}
+        />
+        <PortField
+          {...fieldProps}
+          error={getValidationMessage(t, validationErrors?.port)}
+          warning={dirtyFields?.has('port') ? restartWarning : undefined}
+        />
       </SettingList>
 
       <ApiKeysField {...fieldProps} />
@@ -102,6 +162,7 @@ export function SectionConnectivity({
             checked={values.tlsEnable}
             disabled={disabled}
             onChange={(tlsEnable) => onChange({ tlsEnable })}
+            warning={dirtyFields?.has('tlsEnable') ? restartWarning : undefined}
           />
           {values.tlsEnable ? (
             <>
@@ -113,6 +174,7 @@ export function SectionConnectivity({
                 value={values.tlsCert}
                 onChange={(tlsCert) => onChange({ tlsCert })}
                 disabled={disabled}
+                error={getValidationMessage(t, validationErrors?.tlsCert)}
               />
               <TextSetting
                 fieldId="tlsKey"
@@ -122,6 +184,7 @@ export function SectionConnectivity({
                 value={values.tlsKey}
                 onChange={(tlsKey) => onChange({ tlsKey })}
                 disabled={disabled}
+                error={getValidationMessage(t, validationErrors?.tlsKey)}
               />
             </>
           ) : null}
@@ -139,14 +202,14 @@ export function SectionConnectivity({
               keepDescriptionVisible
               checked={values.rmAllowRemote}
               disabled={disabled}
-              onChange={(rmAllowRemote) => onChange({ rmAllowRemote })}
+              onChange={handleAllowRemoteChange}
             />
             <ToggleSetting
               fieldId="rmDisableControlPanel"
               label={t('config_management.visual.sections.remote.disable_panel')}
               checked={values.rmDisableControlPanel}
               disabled={disabled}
-              onChange={(rmDisableControlPanel) => onChange({ rmDisableControlPanel })}
+              onChange={handleDisableControlPanelChange}
             />
             <ToggleSetting
               fieldId="rmDisableAutoUpdatePanel"
@@ -163,12 +226,35 @@ export function SectionConnectivity({
             <TextSetting
               fieldId="rmSecretKey"
               label={t('config_management.visual.sections.remote.secret_key')}
+              description={t('config_management.visual.sections.remote.secret_key_hint')}
+              keepDescriptionVisible
               type="password"
+              autoComplete="new-password"
               placeholder={t('config_management.visual.sections.remote.secret_key_placeholder')}
               value={values.rmSecretKey}
               onChange={(rmSecretKey) => onChange({ rmSecretKey })}
               disabled={disabled}
+              aside={
+                managementKeySet
+                  ? t('config_management.visual.sections.remote.secret_key_set')
+                  : t('config_management.visual.sections.remote.secret_key_not_set')
+              }
             />
+            {values.rmSecretKey ? (
+              <TextSetting
+                fieldId="rmSecretKeyConfirm"
+                label={t('config_management.visual.sections.remote.secret_key_confirm')}
+                type="password"
+                autoComplete="new-password"
+                placeholder={t(
+                  'config_management.visual.sections.remote.secret_key_confirm_placeholder'
+                )}
+                value={values.rmSecretKeyConfirm}
+                onChange={(rmSecretKeyConfirm) => onChange({ rmSecretKeyConfirm })}
+                disabled={disabled}
+                error={getValidationMessage(t, validationErrors?.rmSecretKeyConfirm)}
+              />
+            ) : null}
             <TextSetting
               fieldId="rmPanelRepo"
               size="lg"

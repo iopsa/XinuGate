@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parse as parseYaml, parseDocument } from 'yaml';
-import { useConfigStore, useNotificationStore } from '@/stores';
+import { useAuthStore, useConfigStore, useNotificationStore } from '@/stores';
 import { configFileApi } from '@/services/api/configFile';
 import { parseConfigDocument } from '@/services/api/configYaml';
 import { configDraftErrorMessage } from '../configDraftError';
@@ -68,6 +68,12 @@ export type UseConfigDocumentArgs = {
     draftYaml: string
   ) => { ok: true } | { ok: false; error: string };
   applyVisualChangesToYaml: (yaml: string) => string;
+  /**
+   * True when the pending save rotates the management key (a new key was
+   * typed and confirmed, P0-3). After such a save the old key is dead, so
+   * the post-save readback is skipped and the session is logged out.
+   */
+  managementKeyChanged?: boolean;
 };
 
 export function buildConfigSaveDraft(
@@ -109,6 +115,7 @@ export function useConfigDocument({
   loadVisualValuesFromYaml,
   rebaseVisualValuesFromYaml,
   applyVisualChangesToYaml,
+  managementKeyChanged = false,
 }: UseConfigDocumentArgs) {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
@@ -239,7 +246,14 @@ export function useConfigDocument({
       }
       if (!operation.isCurrent()) return;
       useConfigStore.getState().clearCache();
-      const latestContent = await configFileApi.fetchConfigYaml();
+      // P0-3: after a management-key rotation the old key no longer
+      // authenticates, so the readback below would 401. Use the document
+      // just saved as the new baseline instead; the session is logged out
+      // below once the save is confirmed.
+      let latestContent = mergedYaml;
+      if (!managementKeyChanged) {
+        latestContent = await configFileApi.fetchConfigYaml();
+      }
       if (!operation.isCurrent()) return;
       setSourceDirty(false);
       setRecoveryRequired(false);
@@ -251,27 +265,36 @@ export function useConfigDocument({
       loadVisualValuesFromYaml(latestContent);
 
       // Keep the global config store in sync so sidebar / other pages reflect YAML changes immediately.
-      try {
-        useConfigStore.getState().clearCache();
-        await useConfigStore.getState().fetchConfig(true);
-      } catch (refreshError: unknown) {
-        if (!operation.isCurrent()) return;
-        const message =
-          refreshError instanceof Error
-            ? refreshError.message
-            : typeof refreshError === 'string'
-              ? refreshError
-              : '';
-        showNotification(
-          `${t('notification.refresh_failed')}${message ? `: ${message}` : ''}`,
-          'error'
-        );
+      // Skipped after a key rotation: the refresh would 401 with the old key.
+      if (!managementKeyChanged) {
+        try {
+          useConfigStore.getState().clearCache();
+          await useConfigStore.getState().fetchConfig(true);
+        } catch (refreshError: unknown) {
+          if (!operation.isCurrent()) return;
+          const message =
+            refreshError instanceof Error
+              ? refreshError.message
+              : typeof refreshError === 'string'
+                ? refreshError
+                : '';
+          showNotification(
+            `${t('notification.refresh_failed')}${message ? `: ${message}` : ''}`,
+            'error'
+          );
+        }
       }
 
       if (!operation.isCurrent()) return;
       showNotification(t('config_management.save_success'), 'success');
       if (commercialModeChanged) {
         showNotification(t('notification.commercial_mode_restart_required'), 'warning');
+      }
+      if (managementKeyChanged) {
+        // The old key is dead from this moment: drop the session at once
+        // instead of letting the next background poll 401 first.
+        showNotification(t('config_management.management_key_changed_logout'), 'warning');
+        useAuthStore.getState().logout();
       }
     } catch (err: unknown) {
       if (!operation.isCurrent()) return;
@@ -331,6 +354,7 @@ export function useConfigDocument({
     previewServerYaml,
     showNotification,
     t,
+    managementKeyChanged,
   ]);
 
   const handleSave = useCallback(async () => {
