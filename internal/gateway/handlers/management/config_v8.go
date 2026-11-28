@@ -237,6 +237,17 @@ func (h *Handler) ConfigV8(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write_failed", "message": err.Error()})
 		return
 	}
+	// Keep the settings table aligned with the saved document, like
+	// PutConfigYAML does: the settings table is the source of truth on
+	// reload, so a document-only write of a SQLite-owned field (e.g.
+	// management.disable-control-panel) would otherwise be reverted on
+	// the next reload. Idempotent — SetSetting upserts the same values,
+	// so a later v0/config-save sync of the same document is a no-op.
+	if sqliteSource, ok := src.(*configsource.SQLite); ok && sqliteSource.Store != nil {
+		if stored, errRead := src.Read(); errRead == nil {
+			syncSettingsFromDocument(c.Request.Context(), sqliteSource.Store, stored)
+		}
+	}
 	// Emit migration warnings only after the migrated document is persisted
 	// and only for sections whose archived comment block is in the written document.
 	config.WarnUnrecognizedV8Sections(config.FilterArchivedV8Sections(data, commentedSections))

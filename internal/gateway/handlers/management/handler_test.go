@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 	"golang.org/x/crypto/bcrypt"
 	"xinugate/internal/config"
 	"xinugate/internal/pluginhost"
@@ -610,6 +611,85 @@ func TestMiddleware_AuthenticatesRealBcryptHashAndInvalidatesOnConfigV8Update(t 
 	}
 	if rec := doReq(http.MethodGet, "/v8/management/config/management", "key-two", ""); rec.Code != http.StatusOK {
 		t.Fatalf("GET with new key after ConfigV8 update status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestMiddleware_LoginValidationHeaderLogsSuccessOnce(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	hash, errHash := bcrypt.GenerateFromPassword([]byte("test-secret"), bcrypt.MinCost)
+	if errHash != nil {
+		t.Fatalf("bcrypt.GenerateFromPassword() error = %v", errHash)
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	initialYAML := fmt.Sprintf("config-version: 8\nmanagement:\n  secret-key: %q\n", string(hash))
+	if errWrite := os.WriteFile(path, []byte(initialYAML), 0o600); errWrite != nil {
+		t.Fatal(errWrite)
+	}
+	cfg, errLoad := config.LoadConfig(path)
+	if errLoad != nil {
+		t.Fatal(errLoad)
+	}
+	h := &Handler{cfg: cfg, configFilePath: path, failedAttempts: make(map[string]*attemptInfo)}
+	router := gin.New()
+	v0 := router.Group("/v0/management", h.Middleware())
+	v0.GET("/config", h.GetConfig)
+	v0.GET("/other", func(c *gin.Context) { c.Status(http.StatusOK) })
+
+	logger := log.StandardLogger()
+	previousHooks := logger.ReplaceHooks(make(log.LevelHooks))
+	previousLevel := logger.GetLevel()
+	hook := logtest.NewLocal(logger)
+	logger.SetLevel(log.InfoLevel)
+	t.Cleanup(func() { logger.ReplaceHooks(previousHooks); logger.SetLevel(previousLevel) })
+
+	doReq := func(method, url, key string, loginValidation bool) *httptest.ResponseRecorder {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, url, nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		if loginValidation {
+			req.Header.Set("X-XG-Login-Validation", "1")
+		}
+		hook.Reset()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Login validation success: exactly one info marker line.
+	if rec := doReq(http.MethodGet, "/v0/management/config", "test-secret", true); rec.Code != http.StatusOK {
+		t.Fatalf("validation success status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	if entries := hook.AllEntries(); len(entries) != 1 || entries[0].Level != log.InfoLevel ||
+		!strings.Contains(entries[0].Message, "login succeeded") {
+		t.Fatalf("validation success entries = %d, want exactly 1 info line containing %q", len(entries), "login succeeded")
+	}
+
+	// 2. Ordinary config read without the header: silent.
+	if rec := doReq(http.MethodGet, "/v0/management/config", "test-secret", false); rec.Code != http.StatusOK {
+		t.Fatalf("plain config status = %d, want 200", rec.Code)
+	}
+	if entries := hook.AllEntries(); len(entries) != 0 {
+		t.Fatalf("plain config entries = %d, want 0", len(entries))
+	}
+
+	// 3. Failed login with the header: exactly one WARN (the existing
+	// management_auth failure line), no success line.
+	if rec := doReq(http.MethodGet, "/v0/management/config", "wrong-secret", true); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("validation failure status = %d, want 401", rec.Code)
+	}
+	if entries := hook.AllEntries(); len(entries) != 1 || entries[0].Level != log.WarnLevel {
+		t.Fatalf("validation failure entries = %d, want exactly 1 warn line", len(entries))
+	}
+
+	// 4. Header on another path: silent (marker is config-validation only).
+	if rec := doReq(http.MethodGet, "/v0/management/other", "test-secret", true); rec.Code != http.StatusOK {
+		t.Fatalf("other path status = %d, want 200", rec.Code)
+	}
+	if entries := hook.AllEntries(); len(entries) != 0 {
+		t.Fatalf("other path entries = %d, want 0", len(entries))
 	}
 }
 

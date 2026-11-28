@@ -248,3 +248,67 @@ func TestPutConfigYAMLMirrorsSettings(t *testing.T) {
 		t.Fatalf("after reload UsageStatisticsEnabled=%v Debug=%v, want true/true", reloaded.UsageStatisticsEnabled, reloaded.Debug)
 	}
 }
+
+// configV8PanelDoc mirrors settingsRoundTripDoc with the control-panel flag,
+// the field whose v8-only restore was broken before ConfigV8 synced the
+// settings table (LOW #2).
+const configV8PanelDoc = `config-version: 8
+server:
+  port: 20128
+management:
+  disable-control-panel: false
+observability:
+  logs:
+    debug: false
+    logging-to-file: false
+  usage:
+    usage-statistics-enabled: false
+routing:
+  retry:
+    request-retry: 3
+`
+
+func TestConfigV8MirrorsSettings(t *testing.T) {
+	h, store, src := newSettingsRoundTripHandler(t, configV8PanelDoc, map[string]string{
+		"management_disable_control_panel": "false",
+		"usage_statistics_enabled":         "false",
+		"debug":                            "false",
+		"request_retry":                    "3",
+	})
+	router := gin.New()
+	router.PUT("/v8/management/config.yaml", h.ConfigV8)
+	putYAML := func(doc string) *httptest.ResponseRecorder {
+		t.Helper()
+		w := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPut, "/v8/management/config.yaml", strings.NewReader(doc))
+		req.Header.Set("Content-Type", "application/yaml")
+		router.ServeHTTP(w, req)
+		return w
+	}
+
+	// Disable via v8: the settings table must follow, and the value must
+	// survive a reload (settings win on reload, so a stale "false" would
+	// have reverted the document).
+	disabled := strings.Replace(configV8PanelDoc, "disable-control-panel: false", "disable-control-panel: true", 1)
+	if w := putYAML(disabled); w.Code != http.StatusOK {
+		t.Fatalf("PUT v8 disable status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if value, _ := settingValue(t, store, "management_disable_control_panel"); value != "true" {
+		t.Fatalf("settings management_disable_control_panel = %q, want true", value)
+	}
+	if reloaded := reloadAndApply(t, store, src); !reloaded.RemoteManagement.DisableControlPanel {
+		t.Fatal("after reload DisableControlPanel = false, want true")
+	}
+
+	// Restore via v8 only (the previously broken direction): no v0 call.
+	enabled := configV8PanelDoc
+	if w := putYAML(enabled); w.Code != http.StatusOK {
+		t.Fatalf("PUT v8 restore status = %d, body = %s", w.Code, w.Body.String())
+	}
+	if value, _ := settingValue(t, store, "management_disable_control_panel"); value != "false" {
+		t.Fatalf("settings management_disable_control_panel = %q, want false", value)
+	}
+	if reloaded := reloadAndApply(t, store, src); reloaded.RemoteManagement.DisableControlPanel {
+		t.Fatal("after reload DisableControlPanel = true, want false")
+	}
+}

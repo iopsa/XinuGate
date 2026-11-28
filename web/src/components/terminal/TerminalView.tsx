@@ -33,6 +33,26 @@ export function TerminalView({
   const managementKey = useAuthStore((state) => state.managementKey);
 
   const [entries, setEntries] = useState<ConsoleEntry[]>([]);
+  // Whether the viewport is pinned to the latest line. Owned here (not in
+  // ConsoleLogStream) because MAX_LINES trimming below is gated on it: while
+  // the user reads mid-log, new lines must not trim the buffer — trimming
+  // 500 -> 200 entries clamps scrollTop to the new bottom, which flips
+  // `following` back to true and drags the user down.
+  const [following, setFollowing] = useState(true);
+  const followingRef = useRef(true);
+  const prevFollowingRef = useRef(true);
+  useEffect(() => {
+    followingRef.current = following;
+  }, [following]);
+  // Returning to the bottom collapses the buffer back to MAX_LINES (it may
+  // have grown past it while unfollowed). Only on a false -> true
+  // transition: the initial mount must not trim the 500-line history load.
+  useEffect(() => {
+    if (following && !prevFollowingRef.current) {
+      setEntries((prev) => (prev.length > MAX_LINES ? prev.slice(-MAX_LINES) : prev));
+    }
+    prevFollowingRef.current = following;
+  }, [following]);
   // Server log level: what the server records (PUT /console-logs/level).
   const [logLevel, setLogLevel] = useState<string>('info');
   const [levelBusy, setLevelBusy] = useState(false);
@@ -73,9 +93,11 @@ export function TerminalView({
       const keys = new Set(prev.map(entryKey));
       const fresh = incoming.filter((entry) => !keys.has(entryKey(entry)));
       if (fresh.length === 0) return prev;
-      return [...prev, ...fresh]
-        .sort((a, b) => Date.parse(a.time) - Date.parse(b.time) || a.seq - b.seq)
-        .slice(-MAX_LINES);
+      const merged = [...prev, ...fresh].sort(
+        (a, b) => Date.parse(a.time) - Date.parse(b.time) || a.seq - b.seq
+      );
+      // Never trim while the user reads mid-log (see `following` above).
+      return followingRef.current ? merged.slice(-MAX_LINES) : merged;
     });
   }, []);
 
@@ -270,11 +292,16 @@ export function TerminalView({
               if (pausedRef.current) {
                 setMissed((count) => count + 1);
               } else {
-                setEntries((prev) =>
-                  [...prev, toConsoleEntry(msg.entry as Record<string, unknown>, seqRef.current++)].slice(
-                    -MAX_LINES
-                  )
-                );
+                setEntries((prev) => {
+                  const next = [
+                    ...prev,
+                    toConsoleEntry(msg.entry as Record<string, unknown>, seqRef.current++),
+                  ];
+                  // Never trim while the user reads mid-log (see `following`
+                  // above): trimming here clamped scrollTop to the new
+                  // bottom and flipped `following` back to true.
+                  return followingRef.current ? next.slice(-MAX_LINES) : next;
+                });
               }
             } else if (msg.type === 'clear') {
               setEntries([]);
@@ -437,7 +464,11 @@ export function TerminalView({
       </div>
 
       {/* Stream Viewer Component */}
-      <ConsoleLogStream entries={visibleEntries} />
+      <ConsoleLogStream
+        entries={visibleEntries}
+        following={following}
+        onFollowingChange={setFollowing}
+      />
     </div>
   );
 }

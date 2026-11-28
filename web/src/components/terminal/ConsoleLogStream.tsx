@@ -19,11 +19,16 @@ import styles from './TerminalView.module.scss';
 
 interface Props {
   entries: ConsoleEntry[];
+  /** Whether the viewport is pinned to the latest line. Owned by
+      TerminalView: it gates MAX_LINES trimming there, so trimming can never
+      flip this while the user is reading mid-log. */
+  following: boolean;
+  onFollowingChange: (following: boolean) => void;
 }
 
 const LEVEL_ORDER: LogLevel[] = ['error', 'warn', 'info', 'debug'];
 
-export function ConsoleLogStream({ entries }: Props) {
+export function ConsoleLogStream({ entries, following, onFollowingChange }: Props) {
   const { t } = useTranslation();
   const { showNotification } = useNotificationStore();
 
@@ -62,7 +67,6 @@ export function ConsoleLogStream({ entries }: Props) {
 
   const [query, setQuery] = useState('');
   const [wrap, setWrap] = useState(false);
-  const [following, setFollowing] = useState(true);
   const [mutedLevels, setMutedLevels] = useState<Set<LogLevel>>(new Set());
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -91,7 +95,7 @@ export function ConsoleLogStream({ entries }: Props) {
   const handleScroll = () => {
     if (!viewportRef.current) return;
     const { scrollTop, scrollHeight, clientHeight } = viewportRef.current;
-    setFollowing(scrollHeight - scrollTop - clientHeight < 24);
+    onFollowingChange(scrollHeight - scrollTop - clientHeight < 24);
   };
 
   const copyVisible = async () => {
@@ -317,7 +321,7 @@ export function ConsoleLogStream({ entries }: Props) {
           <button
             type="button"
             onClick={() => {
-              setFollowing(true);
+              onFollowingChange(true);
               scrollToLatest();
             }}
             className={styles.jumpButton}

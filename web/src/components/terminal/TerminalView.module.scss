@@ -4,6 +4,12 @@
 .cardWrapper {
   display: flex;
   flex-direction: column;
+  /* Flex chain (desktop): .main-content-logs and the LogsPage container are
+     height-bounded (100vh shell), so the card takes the remaining height and
+     the viewport below shrinks to fit — the footer stays reachable instead
+     of sitting ~97px below the fold. */
+  flex: 1 1 auto;
+  min-height: 0;
   background-color: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 14px;
@@ -102,6 +108,8 @@
 .streamContainer {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
 }
 
@@ -330,14 +338,24 @@
 
 .viewport {
   position: relative;
+  /* Flex-basis only: inside the bounded desktop flex chain the viewport
+     shrinks (flex-shrink, min-height: 0) to the space left by the level
+     bars, toolbar and footer, so the footer is always reachable. On mobile
+     the page scrolls as a document, so the calc height below is what sizes
+     the viewport (with the old 340px floor kept). */
+  flex: 1 1 auto;
+  min-height: 0;
   height: calc(100vh - 280px);
-  min-height: 340px;
   overflow-y: auto;
   overflow-x: auto;
   background-color: color-mix(in srgb, var(--bg-tertiary) 50%, transparent);
   font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: 12px;
   line-height: 1.4;
+
+  @include mobile {
+    min-height: 340px;
+  }
 
   &::-webkit-scrollbar {
     width: 6px;
@@ -493,11 +511,16 @@
 
 .jumpButton {
   @include button-reset;
-  position: absolute;
+  /* Sticky, not absolute: an absolute button scrolls with the log content
+     (screen y = 920 - scrollTop), so mid-log it sat in the middle of the
+     screen. Sticky bottom pins it to the viewport's bottom edge while
+     scrolled up. It stays in flow (last child of .viewport), so it is
+     centred with margin auto instead of left:50% + translate. */
+  position: sticky;
   bottom: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: inline-flex;
+  display: flex;
+  width: max-content;
+  margin: 0 auto;
   align-items: center;
   gap: 6px;
   border-radius: 9999px;

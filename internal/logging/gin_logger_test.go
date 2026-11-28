@@ -295,7 +295,7 @@ func TestGinLogrusLoggerSkipsInternalDashboardReads(t *testing.T) {
 		{"daily_usage_poll", http.MethodGet, "/v0/management/daily-usage", false},
 		{"usage_history_poll", http.MethodGet, "/v0/management/usage-history", false},
 		{"request_logs_poll", http.MethodGet, "/v8/management/observability/request-logs", false},
-		{"console_clear_delete", http.MethodDelete, "/v0/management/console-logs", true},
+		{"console_clear_delete_silent", http.MethodDelete, "/v0/management/console-logs", false},
 		{"console_level_put", http.MethodPut, "/v0/management/console-logs/level", true},
 		{"config_get", http.MethodGet, "/v0/management/config", false},
 		{"request_log_detail_get", http.MethodGet, "/v8/management/observability/request-logs/550e8400-e29b-41d4-a716-446655440000", false},
@@ -382,5 +382,39 @@ func TestIsInternalDashboardRead(t *testing.T) {
 	}
 	if isInternalDashboardRead(http.MethodPut, "/v0/management/config") {
 		t.Errorf("expected PUT /v0/management/config to be logged")
+	}
+}
+
+func TestGinLogrusLoggerSkipsSwJs404Only(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	logger := log.StandardLogger()
+	previousHooks := logger.ReplaceHooks(make(log.LevelHooks))
+	previousLevel := logger.GetLevel()
+	hook := logtest.NewLocal(logger)
+	logger.SetLevel(log.InfoLevel)
+	t.Cleanup(func() { logger.ReplaceHooks(previousHooks); logger.SetLevel(previousLevel) })
+	for _, tc := range []struct {
+		name, method, path string
+		status             int
+		wantLog            bool
+	}{
+		{"sw_js_404", http.MethodGet, "/sw.js", http.StatusNotFound, false},
+		{"sw_js_200", http.MethodGet, "/sw.js", http.StatusOK, true},
+		{"other_404", http.MethodGet, "/definitely-not-a-route", http.StatusNotFound, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			engine := gin.New()
+			engine.Use(GinLogrusLogger())
+			engine.Handle(tc.method, tc.path, func(c *gin.Context) { c.Status(tc.status) })
+			hook.Reset()
+			recorder := httptest.NewRecorder()
+			engine.ServeHTTP(recorder, httptest.NewRequest(tc.method, tc.path, nil))
+			if recorder.Code != tc.status {
+				t.Fatalf("status = %d, want %d", recorder.Code, tc.status)
+			}
+			if got := len(hook.AllEntries()) > 0; got != tc.wantLog {
+				t.Errorf("access log present = %v, want %v", got, tc.wantLog)
+			}
+		})
 	}
 }

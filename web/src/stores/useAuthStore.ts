@@ -145,7 +145,10 @@ export const useAuthStore = create<AuthStoreState>()(
           });
 
 
-          await useConfigStore.getState().fetchConfig(true);
+          // Login validation: fetchConfig(true) is the key check (200 =
+          // success, 401 = failure); mark it so the server logs exactly
+          // one "login succeeded" line for this request only.
+          await useConfigStore.getState().fetchConfig(true, { loginValidation: true });
 
 
           set({

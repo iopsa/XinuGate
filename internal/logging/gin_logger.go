@@ -151,6 +151,15 @@ func GinLogrusLogger() gin.HandlerFunc {
 			SkipGinRequestLogging(c)
 		}
 
+		// DELETE /v0/management/console-logs truncates the console history
+		// file, and the gin access line is written after the handler runs,
+		// so without this skip a clear would always leave exactly one
+		// DELETE line behind. Silent clear is user-approved; Purge
+		// (request logs) and every other DELETE stay logged.
+		if c.Request.Method == http.MethodDelete && path == "/v0/management/console-logs" {
+			SkipGinRequestLogging(c)
+		}
+
 		// Only generate request ID for AI API paths
 		var requestID string
 		if isAIAPIPath(path) {
@@ -173,6 +182,17 @@ func GinLogrusLogger() gin.HandlerFunc {
 		// Keep failed health probes visible, including responses from global middleware.
 		if path == "/healthz" && (c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead) &&
 			c.Writer.Status() >= http.StatusOK && c.Writer.Status() < http.StatusMultipleChoices {
+			return
+		}
+
+		// A stale service-worker registration in a browser profile probes
+		// /sw.js on every page load (and rechecks every ~5 min); XinuGate
+		// never shipped or registered a service worker, so the 404 is pure
+		// noise. Only the 404 is silenced: any other status for /sw.js
+		// stays logged, as do 404s for every other path. (Serving a no-op
+		// sw.js instead would register a service worker on the origin —
+		// an unrequested side effect.)
+		if path == "/sw.js" && c.Writer.Status() == http.StatusNotFound {
 			return
 		}
 

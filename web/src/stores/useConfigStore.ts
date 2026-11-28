@@ -18,7 +18,9 @@ interface ConfigState {
   config: Config | null;
 
   // 
-  fetchConfig: (forceRefresh?: boolean) => Promise<Config>;
+  // opts.loginValidation marks the login page's key-validation call (see
+  // configApi.getConfig); only login() passes it.
+  fetchConfig: (forceRefresh?: boolean, opts?: { loginValidation?: boolean }) => Promise<Config>;
   updateConfigValue: (section: RawConfigSection, value: unknown) => void;
   clearCache: (section?: RawConfigSection) => void;
   isCacheValid: () => boolean;
@@ -34,7 +36,7 @@ const isFullCacheValid = () =>
 export const useConfigStore = create<ConfigState>((set, get) => ({
   config: null,
 
-  fetchConfig: async (forceRefresh = false) => {
+  fetchConfig: async (forceRefresh = false, opts?: { loginValidation?: boolean }) => {
     // 
     if (!forceRefresh && fullConfigCache && isFullCacheValid()) {
       return fullConfigCache.data;
@@ -47,7 +49,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
     const requestId = (configRequestToken += 1);
     try {
-      const requestPromise = configApi.getConfig();
+      const requestPromise = configApi.getConfig(opts);
       inFlightConfigRequest = { id: requestId, promise: requestPromise };
       const data = await requestPromise;
 

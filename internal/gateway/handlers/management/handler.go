@@ -423,6 +423,18 @@ func (h *Handler) Middleware() gin.HandlerFunc {
 			c.AbortWithStatusJSON(statusCode, gin.H{"error": errMsg})
 			return
 		}
+		// Login-success marker: the login page validates a key with GET
+		// /v0/management/config, which is otherwise skip-logged as a
+		// dashboard self-read, so a successful login left no trace. The
+		// frontend sends X-XG-Login-Validation: 1 on that request only;
+		// log exactly one success line when the header is present and auth
+		// passed. Failures are already logged by AuthenticateManagementKey
+		// (per-IP cooldown + ban), so nothing is logged here on failure,
+		// and an ordinary config read without the header stays silent.
+		if c.Request.Method == http.MethodGet && c.Request.URL.Path == "/v0/management/config" &&
+			c.GetHeader(loginValidationHeader) == "1" {
+			logManagementAuthInfo("management auth: login succeeded from %s", clientIP)
+		}
 		c.Next()
 	}
 }

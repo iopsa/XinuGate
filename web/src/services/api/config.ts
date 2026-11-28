@@ -8,8 +8,14 @@ import { normalizeConfigResponse } from './transformers';
 
 export const configApi = {
 
-  async getConfig(): Promise<Config> {
-    const raw = await apiClient.get('/config');
+  // opts.loginValidation marks the login page's key-validation call so the
+  // server logs exactly one "login succeeded" line for it. Ordinary
+  // dashboard config reads pass no header and stay skip-logged.
+  async getConfig(opts?: { loginValidation?: boolean }): Promise<Config> {
+    const raw = await apiClient.get(
+      '/config',
+      opts?.loginValidation ? { headers: { 'X-XG-Login-Validation': '1' } } : undefined,
+    );
     return normalizeConfigResponse(raw);
   },
 
