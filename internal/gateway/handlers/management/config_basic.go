@@ -133,6 +133,21 @@ func (h *Handler) PutConfigYAML(c *gin.Context) {
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": "invalid_config", "message": err.Error()})
 		return
 	}
+	// The v8 path (ConfigV8) runs ValidateV8Config, but this legacy raw-YAML
+	// path did not: a document with TLS enabled and no cert/key pair was
+	// persisted and bricked the next restart. Run the TLS half of that
+	// check here before writing (config.ValidateTLSConfig). The full
+	// ValidateV8Config must NOT run here: it rejects legacy fields, while
+	// this path deliberately preserves submitted legacy layouts
+	// byte-for-byte (see TestLegacyConfigYAMLSavesBySubmittedVersion).
+	// (ValidateTLSConfig re-parses the YAML itself; the parse above stays
+	// first so malformed documents keep the existing 422 invalid_config
+	// response, and a TLS failure keeps the same 400 invalid_config shape
+	// ConfigV8 returns.)
+	if err = config.ValidateTLSConfig(body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_config", "message": err.Error()})
+		return
+	}
 	src := h.source()
 	if src == nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write_failed", "message": "no config source configured"})

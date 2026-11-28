@@ -1093,6 +1093,55 @@ func expandConfigAliases(node *yaml.Node) *yaml.Node {
 	return &copy
 }
 
+// ValidateTLSConfig rejects a document that enables TLS without a
+// certificate/key pair: Server.Start fails on such a document, so the save
+// must be rejected instead of persisting a config that bricks the next
+// restart. Only emptiness is checked; the files' existence is not.
+// It is the TLS-only half of ValidateV8Config, factored out so the legacy
+// raw-YAML v0 path (PutConfigYAML) can close the same hole without
+// inheriting the v8 path's legacy-field rejection: v0 deliberately
+// preserves submitted legacy layouts byte-for-byte.
+func ValidateTLSConfig(data []byte) error {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return err
+	}
+	if len(doc.Content) == 0 {
+		return fmt.Errorf("empty config")
+	}
+	return validateTLSConfig(expandConfigAliases(doc.Content[0]))
+}
+
+// validateTLSConfig checks the TLS pair on an alias-expanded document root.
+// There is no environment fallback for these paths, so an empty value in
+// the document is always fatal. (The panel blocks this in the UI too;
+// this is the defense-in-depth check for raw YAML uploads.)
+func validateTLSConfig(root *yaml.Node) error {
+	// Check the canonical server.tls path and the legacy top-level tls
+	// alias: the loader (flattenV8) maps the latter onto server.tls at
+	// boot, so a legacy tls block enables TLS just the same. (The v8
+	// path canonicalizes legacy paths before validating, so it only
+	// ever sees server.tls; the raw v0 path must check both.)
+	for _, prefix := range []string{"server.tls", "tls"} {
+		if enabledNode := yamlPath(root, prefix+".enable"); enabledNode != nil {
+			var enabled bool
+			if errDecode := enabledNode.Decode(&enabled); errDecode == nil && enabled {
+				var cert, key string
+				if certNode := yamlPath(root, prefix+".cert"); certNode != nil {
+					_ = certNode.Decode(&cert)
+				}
+				if keyNode := yamlPath(root, prefix+".key"); keyNode != nil {
+					_ = keyNode.Decode(&key)
+				}
+				if strings.TrimSpace(cert) == "" || strings.TrimSpace(key) == "" {
+					return fmt.Errorf("tls is enabled but tls.cert or tls.key is empty; the server cannot start with TLS enabled and no certificate")
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // ValidateV8Config accepts only the v8 layout in management writes.
 // Plugin-owned configuration remains extensible through its existing decoder.
 func ValidateV8Config(data []byte) error {
@@ -1109,26 +1158,8 @@ func ValidateV8Config(data []byte) error {
 		return err
 	}
 	root = expandConfigAliases(root)
-	// TLS without a certificate/key pair cannot start: Server.Start fails
-	// when tls.enable is true and either path is empty. Reject the save
-	// instead of persisting a config that bricks the next restart. There is
-	// no environment fallback for these paths, so an empty value in the
-	// document is always fatal. (The panel blocks this in the UI too;
-	// this is the defense-in-depth check for raw YAML uploads.)
-	if enabledNode := yamlPath(root, "server.tls.enable"); enabledNode != nil {
-		var enabled bool
-		if errDecode := enabledNode.Decode(&enabled); errDecode == nil && enabled {
-			var cert, key string
-			if certNode := yamlPath(root, "server.tls.cert"); certNode != nil {
-				_ = certNode.Decode(&cert)
-			}
-			if keyNode := yamlPath(root, "server.tls.key"); keyNode != nil {
-				_ = keyNode.Decode(&key)
-			}
-			if strings.TrimSpace(cert) == "" || strings.TrimSpace(key) == "" {
-				return fmt.Errorf("tls is enabled but tls.cert or tls.key is empty; the server cannot start with TLS enabled and no certificate")
-			}
-		}
+	if err := validateTLSConfig(root); err != nil {
+		return err
 	}
 	for _, path := range append(append([]configPath(nil), v8Paths...), v8Aliases...) {
 		if legacyPath(root, path.old) != nil {
