@@ -588,3 +588,82 @@ func TestRequestLogArtifactStates(t *testing.T) {
 		t.Errorf("expected missing, got %q", state)
 	}
 }
+
+// TestRecordRejectedRequestLog (P1-1): a pre-routing 400 model_not_found
+// lands as one finalized row with error_type model_not_found, even though
+// no usage record (and therefore no pending row) ever existed for it.
+func TestRecordRejectedRequestLog(t *testing.T) {
+	store, _ := newRequestLogTestStore(t)
+	now := time.Now()
+	start := now.Add(-250 * time.Millisecond)
+	fin := RequestLogFinalize{
+		Method: "POST",
+		Path:   "/v1/chat/completions",
+		Status: 400,
+		ArtifactInput: &RequestLogArtifactInput{
+			ClientRequestBody:  []byte(`{"model":"no-such-model","messages":[{"role":"user","content":"hi"}]}`),
+			ClientResponseBody: []byte(`{"error":{"message":"unknown provider for model no-such-model","type":"invalid_request_error","code":"model_not_found","param":"model"}}`),
+		},
+	}
+	if ok := store.RecordRejectedRequestLog("trace-rejected", fin, "no-such-model", "unknown provider for model no-such-model", start); !ok {
+		t.Fatalf("RecordRejectedRequestLog() = false, want true")
+	}
+	if err := store.Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	rows, _, total, err := store.ListRequestLogs(RequestLogFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 1 || len(rows) != 1 {
+		t.Fatalf("total = %d rows = %d, want 1", total, len(rows))
+	}
+	row := rows[0]
+	if row.Status != 400 || row.Model != "no-such-model" || row.RequestedModel != "no-such-model" {
+		t.Errorf("unexpected row fields: %+v", row)
+	}
+	if row.CorrelationID != "trace-rejected" {
+		t.Errorf("correlation_id = %q, want trace-rejected", row.CorrelationID)
+	}
+	if row.ErrorType != "model_not_found" {
+		t.Errorf("error_type = %q, want model_not_found", row.ErrorType)
+	}
+	if row.UsageProvenance != "pre-routing-rejection" {
+		t.Errorf("usage_provenance = %q, want pre-routing-rejection", row.UsageProvenance)
+	}
+	if row.DetailState != "ready" {
+		t.Errorf("detail_state = %q, want ready", row.DetailState)
+	}
+	if !row.HasRequestBody || !row.HasResponseBody {
+		t.Errorf("expected body flags set")
+	}
+	if row.DurationMS < 200 || row.DurationMS > 2000 {
+		t.Errorf("duration_ms = %d, want ~250 handler-start duration", row.DurationMS)
+	}
+
+	// Without bodies the row still lands, with detail_state missing.
+	if ok := store.RecordRejectedRequestLog("trace-rejected-2", RequestLogFinalize{Method: "POST", Path: "/v1/completions", Status: 400}, "ghost-model", "unknown provider for model ghost-model", now); !ok {
+		t.Fatalf("RecordRejectedRequestLog() without artifact = false, want true")
+	}
+	if err := store.Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
+	rows, _, total, err = store.ListRequestLogs(RequestLogFilter{Limit: 50})
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if total != 2 {
+		t.Fatalf("total = %d, want 2", total)
+	}
+	if rows[0].DetailState != "missing" {
+		t.Errorf("second row detail_state = %q, want missing", rows[0].DetailState)
+	}
+	if rows[0].ErrorType != "model_not_found" {
+		t.Errorf("second row error_type = %q, want model_not_found", rows[0].ErrorType)
+	}
+
+	// Empty trace id is refused.
+	if ok := store.RecordRejectedRequestLog("", fin, "m", "e", now); ok {
+		t.Errorf("RecordRejectedRequestLog with empty trace = true, want false")
+	}
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { prefersReducedMotion } from '@/hooks/motion';
 import {
@@ -34,6 +34,28 @@ export function ConfigTabs({
   const { t } = useTranslation();
   const listRef = useRef<HTMLDivElement | null>(null);
   const buttonRefs = useRef<Partial<Record<ConfigTabId, HTMLButtonElement | null>>>({});
+  // P1-10: edge fade affordance -- the tab row scrolls with a hidden
+  // scrollbar, so a gradient mask shows when more tabs hide off-screen.
+  const [fadeLeft, setFadeLeft] = useState(false);
+  const [fadeRight, setFadeRight] = useState(false);
+  const updateFade = useCallback(() => {
+    const scroller = listRef.current;
+    if (!scroller) return;
+    setFadeLeft(scroller.scrollLeft > 4);
+    setFadeRight(scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 4);
+  }, []);
+  useEffect(() => {
+    const scroller = listRef.current;
+    if (!scroller) return;
+    updateFade();
+    scroller.addEventListener('scroll', updateFade, { passive: true });
+    const observer = new ResizeObserver(updateFade);
+    observer.observe(scroller);
+    return () => {
+      scroller.removeEventListener('scroll', updateFade);
+      observer.disconnect();
+    };
+  }, [updateFade]);
 
   //  tab 
   useEffect(() => {
@@ -46,7 +68,8 @@ export function ConfigTabs({
       block: 'nearest',
       inline: 'center',
     });
-  }, [active]);
+    updateFade();
+  }, [active, updateFade]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const count = CONFIG_TAB_IDS.length;
@@ -65,7 +88,7 @@ export function ConfigTabs({
 
   return (
     <div
-      className={styles.tabs}
+      className={`${styles.tabs} ${fadeLeft ? styles.tabsFadeLeft : ''} ${fadeRight ? styles.tabsFadeRight : ''}`}
       role="tablist"
       aria-label={t('config_management.title')}
       ref={listRef}
@@ -75,9 +98,14 @@ export function ConfigTabs({
         const isActive = active === id;
         const errorCount = errorCounts[id] ?? 0;
         const isDirty = dirtyTabs.has(id);
-        const tabLabel = t(`config_management.visual.sections.${id}.title`);
+        // P1-10: short labels keep the row inside the viewport; the
+        // full section title stays in the accessible label.
+        const tabFullLabel = t(`config_management.visual.sections.${id}.title`);
+        const tabLabel = t(`config_management.visual.sections.${id}.shortTitle`, {
+          defaultValue: tabFullLabel,
+        });
         const accessibleLabel = [
-          tabLabel,
+          tabFullLabel,
           errorCount > 0 ? t('config_management.meta_errors', { count: errorCount }) : null,
           isDirty ? t('config_management.status_dirty_short') : null,
         ]

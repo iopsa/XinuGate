@@ -229,5 +229,5 @@ export function toPlainText(entries: ConsoleEntry[]): string {
 }
 
 export function downloadFilename(when = new Date()): string {
-  return `xroute-console-${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}.log`;
+  return `xinugate-console-${when.getFullYear()}${pad(when.getMonth() + 1)}${pad(when.getDate())}-${pad(when.getHours())}${pad(when.getMinutes())}${pad(when.getSeconds())}.log`;
 }

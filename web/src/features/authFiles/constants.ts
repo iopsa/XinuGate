@@ -146,12 +146,15 @@ export const isProblemAuthFile = (file: AuthFileItem): boolean => {
 };
 
 export const getTypeLabel = (t: TFunction, type: string): string => {
-  const providerKey = normalizeProviderKey(type);
+  // P1-7: strip the openai-compatible- prefix first, so
+  // "openai-compatible-nous" resolves to the "Nous" label instead of the
+  // raw "Openai-compatible-nous" fallback.
+  const providerKey = normalizeProviderKey(type).replace(/^openai-compatible-/, '');
   const key = `auth_files.filter_${providerKey}`;
   const translated = t(key);
   if (translated !== key) return translated;
   if (providerKey === 'iflow') return 'iFlow';
-  return type.charAt(0).toUpperCase() + type.slice(1);
+  return providerKey.charAt(0).toUpperCase() + providerKey.slice(1);
 };
 
 export const getTypeColor = (type: string, resolvedTheme: ResolvedTheme): ThemeColors => {

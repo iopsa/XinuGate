@@ -88,11 +88,14 @@ func (h *Handler) GetConsoleLogs(c *gin.Context) {
 		if err == nil {
 			c.Header("X-Console-Next-Cursor", page.NextCursor)
 			c.Header("X-Console-Truncated", strconv.FormatBool(page.Truncated))
+			dropped, writeErrors, _ := logging.ConsoleJSONLStats()
 			c.JSON(http.StatusOK, gin.H{
-				"success":    true,
-				"logs":       page.Entries,
-				"nextCursor": page.NextCursor,
-				"truncated":  page.Truncated,
+				"success":       true,
+				"logs":          page.Entries,
+				"nextCursor":    page.NextCursor,
+				"truncated":     page.Truncated,
+				"dropped_lines": dropped,
+				"write_errors":  writeErrors,
 			})
 			return
 		}
@@ -117,11 +120,14 @@ func (h *Handler) GetConsoleLogs(c *gin.Context) {
 	}
 	c.Header("X-Console-Next-Cursor", "")
 	c.Header("X-Console-Truncated", "false")
+	dropped, writeErrors, _ := logging.ConsoleJSONLStats()
 	c.JSON(http.StatusOK, gin.H{
-		"success":    true,
-		"logs":       entries,
-		"nextCursor": "",
-		"truncated":  false,
+		"success":       true,
+		"logs":          entries,
+		"nextCursor":    "",
+		"truncated":     false,
+		"dropped_lines": dropped,
+		"write_errors":  writeErrors,
 	})
 }
 

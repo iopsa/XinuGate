@@ -213,9 +213,9 @@ export function DailyTrendChart({ data, exact }: { data: UsageAnalytics; exact: 
             {hasCost && (
               <text
                 className={styles.yTick}
-                x={TREND_WIDTH - TREND_RIGHT + 6}
+                x={TREND_WIDTH - 6}
                 y={10}
-                textAnchor="start"
+                textAnchor="end"
               >
                 {formatCost(maxCost)}
               </text>

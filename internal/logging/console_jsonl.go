@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/MoeForge/moego/json"
+	log "github.com/sirupsen/logrus"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
 
@@ -22,10 +23,16 @@ import (
 // Retention mirrors the main log file: 50 MB per file, 20 rotated files,
 // 7 days. The writer runs on its own goroutine with a bounded queue so a
 // slow disk can never stall the request path; when the queue is full the
-// oldest queued line is dropped and the drop is counted, never logged (logging
-// from here would re-enter the console hook).
+// oldest queued line is dropped and the drop is counted. Drops and disk
+// write errors are surfaced two ways (P1-24): a throttled WARN on the main
+// log (at most one per minute, emitted from the writer goroutine -- never
+// from the enqueue path, where logging would re-enter the console hook)
+// and the ConsoleJSONLStats counters the management API returns.
 
 const (
+	// consoleJSONLReportInterval bounds the throttled drop/write-error WARN
+	// on the main log: at most one line per minute while losses continue.
+	consoleJSONLReportInterval = time.Minute
 	// consoleJSONLFileName is the active JSON-lines history file.
 	consoleJSONLFileName = "console.jsonl"
 	// consoleJSONLMaxSizeMB bounds one JSONL file, matching main.log.
@@ -88,6 +95,13 @@ type consoleJSONLWriter struct {
 	closed bool
 	exited chan struct{}
 	drops  uint64
+	// writeErrors counts failed disk writes in run/flush.
+	writeErrors uint64
+	// lastReport bounds the throttled WARN; lastReported* are the counts
+	// the last WARN already covered.
+	lastReport         time.Time
+	lastReportedDrops  uint64
+	lastReportedErrors uint64
 }
 
 var (
@@ -182,9 +196,14 @@ func (w *consoleJSONLWriter) run() {
 			buf = append(buf, line...)
 		}
 		if w.file != nil {
-			_, _ = w.file.Write(buf)
+			if _, err := w.file.Write(buf); err != nil {
+				w.mu.Lock()
+				w.writeErrors++
+				w.mu.Unlock()
+			}
 		}
 		batch = batch[:0]
+		w.maybeReportLosses()
 	}
 	for line := range w.queue {
 		batch = append(batch, line)
@@ -209,15 +228,45 @@ func (w *consoleJSONLWriter) run() {
 // ConsoleJSONLDropped returns how many history lines were dropped because
 // the writer queue was full.
 func ConsoleJSONLDropped() uint64 {
+	dropped, _, _ := ConsoleJSONLStats()
+	return dropped
+}
+
+// ConsoleJSONLStats returns the writer loss counters (P1-24): lines dropped
+// because the queue was full, failed disk writes, and lines currently
+// queued. All three are visible to the Console page via GET /console-logs,
+// so a silent loss is no longer invisible.
+func ConsoleJSONLStats() (dropped, writeErrors uint64, queued int) {
 	consoleJSONLWriterMu.Lock()
 	w := consoleJSONL
 	consoleJSONLWriterMu.Unlock()
 	if w == nil {
-		return 0
+		return 0, 0, 0
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	return w.drops
+	return w.drops, w.writeErrors, len(w.queue)
+}
+
+// maybeReportLosses logs one throttled WARN on the main log when drops or
+// write errors grew since the last report. It runs on the writer goroutine
+// only: logging from the enqueue path would re-enter the console hook, but
+// a logrus call here just enqueues one more line (dropped, and counted,
+// when the queue is full) and cannot recurse.
+func (w *consoleJSONLWriter) maybeReportLosses() {
+	w.mu.Lock()
+	drops, writeErrors := w.drops, w.writeErrors
+	changed := drops != w.lastReportedDrops || writeErrors != w.lastReportedErrors
+	due := w.lastReport.IsZero() || time.Since(w.lastReport) >= consoleJSONLReportInterval
+	if !changed || !due {
+		w.mu.Unlock()
+		return
+	}
+	w.lastReport = time.Now()
+	w.lastReportedDrops = drops
+	w.lastReportedErrors = writeErrors
+	w.mu.Unlock()
+	log.WithField("dropped_lines", drops).WithField("write_errors", writeErrors).Warn("logging: console.jsonl lost history lines (queue full or disk write failed)")
 }
 
 // consoleJSONLHistoryFiles lists the JSONL history files in logDir, newest

@@ -207,7 +207,7 @@ describe('stripAnsi', () => {
 describe('downloadFilename', () => {
   it('stamps the export time', () => {
     expect(downloadFilename(new Date(2026, 9, 3, 7, 8, 9))).toBe(
-      'xroute-console-20261003-070809.log'
+      'xinugate-console-20261003-070809.log'
     );
   });
 });

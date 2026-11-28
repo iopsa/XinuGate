@@ -15,6 +15,7 @@ import (
 
 	"github.com/MoeForge/moego/base64"
 	"github.com/MoeForge/moego/json"
+	"github.com/google/uuid"
 	log "github.com/sirupsen/logrus"
 )
 
@@ -344,29 +345,96 @@ func (s *Store) finalizePendingLocked(st *requestLogState, traceID string, fin R
 	delete(st.pendingByTrace, traceID)
 	st.pendingCount -= len(rows)
 	for _, row := range rows {
-		finalizeRequestLogRow(row, fin, len(rows) == 1)
-		if fin.ArtifactInput != nil {
-			input := *fin.ArtifactInput
-			input.Row = row
-			if artifact, err := s.writeRequestLogArtifactLocked(st, input); err != nil {
-				log.WithError(err).Warn("usagehistory: failed to write request-log artifact")
-				row.DetailState = "missing"
-			} else if artifact != nil {
-				row.ArtifactRelpath = artifact.Relpath
-				row.ArtifactSize = artifact.Size
-				row.ArtifactChecksum = artifact.Checksum
-				row.HasRequestBody = artifact.HasRequestBody
-				row.HasResponseBody = artifact.HasResponseBody
-				row.DetailState = "ready"
-			} else {
-				row.DetailState = "missing"
-			}
+		s.finalizeAndEnqueueRowLocked(st, row, fin, len(rows) == 1)
+	}
+	return len(rows)
+}
+
+// finalizeAndEnqueueRowLocked applies the middleware finalization to one
+// row, builds its artifact from the raw bodies, and moves it to the flush
+// queue. Caller must hold st.mu. Shared by the pending-row path and by
+// RecordRejectedRequestLog (pre-routing rejections have no usage record,
+// so they never pass through the pending registry).
+func (s *Store) finalizeAndEnqueueRowLocked(st *requestLogState, row *RequestLog, fin RequestLogFinalize, singleAttempt bool) {
+	finalizeRequestLogRow(row, fin, singleAttempt)
+	if fin.ArtifactInput != nil {
+		input := *fin.ArtifactInput
+		input.Row = row
+		if artifact, err := s.writeRequestLogArtifactLocked(st, input); err != nil {
+			log.WithError(err).Warn("usagehistory: failed to write request-log artifact")
+			row.DetailState = "missing"
+		} else if artifact != nil {
+			row.ArtifactRelpath = artifact.Relpath
+			row.ArtifactSize = artifact.Size
+			row.ArtifactChecksum = artifact.Checksum
+			row.HasRequestBody = artifact.HasRequestBody
+			row.HasResponseBody = artifact.HasResponseBody
+			row.DetailState = "ready"
 		} else {
 			row.DetailState = "missing"
 		}
-		st.flushQueue = append(st.flushQueue, row)
+	} else {
+		row.DetailState = "missing"
 	}
-	return len(rows)
+	st.flushQueue = append(st.flushQueue, row)
+}
+
+// RecordRejectedRequestLog records a pre-routing rejection (a 400 the
+// gateway produced before any provider executed, e.g. model_not_found for
+// an unroutable model) as a finalized request-log row.
+//
+// Such requests never produce a usage record, so the pending registry never
+// sees them and the middleware finalization has nothing to complete. The
+// caller must already have established that no upstream attempt ran for
+// this trace (otherwise the usage record of that attempt would produce a
+// second row for the same request). The row is marked with provenance
+// "pre-routing-rejection" and error_type "model_not_found": the caller
+// proved the response carries that code, and the generic classifier cannot
+// derive it from the "unknown provider for model" message alone.
+func (s *Store) RecordRejectedRequestLog(traceID string, fin RequestLogFinalize, model, errorSummary string, handlerStart time.Time) bool {
+	if s == nil || strings.TrimSpace(traceID) == "" {
+		return false
+	}
+	st := s.requestLogState()
+	if st == nil {
+		return false
+	}
+	now := time.Now()
+	requestedAt := handlerStart
+	if requestedAt.IsZero() {
+		requestedAt = now
+	}
+	model = strings.TrimSpace(model)
+	summary := "model_not_found"
+	if model != "" {
+		summary = model
+	}
+	row := &RequestLog{
+		ID:              uuid.NewString(),
+		Timestamp:       requestedAt.UnixMilli(),
+		Model:           model,
+		RequestedModel:  model,
+		CorrelationID:   strings.TrimSpace(traceID),
+		DetailState:     "pending",
+		RequestSummary:  summary,
+		UsageProvenance: "pre-routing-rejection",
+		publishedAt:     now,
+		requestedAt:     requestedAt,
+		handlerStart:    handlerStart,
+		failBody:        errorSummary,
+		failCode:        "model_not_found",
+		failed:          true,
+	}
+	if strings.TrimSpace(errorSummary) != "" {
+		row.ErrorSummary = truncateRequestLogText(errorSummary, requestLogErrorSummaryMax)
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	s.finalizeAndEnqueueRowLocked(st, row, fin, true)
+	// The generic classifier cannot map "unknown provider for model" to
+	// model_not_found; the middleware already proved the response code.
+	row.ErrorType = "model_not_found"
+	return true
 }
 
 // finalizeRequestLogRow fills the client-path facts into one pending row.

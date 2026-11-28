@@ -35,6 +35,7 @@ function ScopedApiKeysCardEditor({
   const [nameValue, setNameValue] = useState('');
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const apiKeys = useMemo(
     () =>
       value
@@ -98,8 +99,22 @@ function ScopedApiKeysCardEditor({
   const handleDelete = (apiKeyId: string) => {
     const index = renderApiKeyIds.findIndex((id) => id === apiKeyId);
     if (index < 0) return;
-    setApiKeyIds(renderApiKeyIds.filter((id) => id !== apiKeyId));
-    updateApiKeys(apiKeys.filter((_, i) => i !== index));
+    // P1-19: deleting the last key would lock the panel out of its own
+    // management API, so it is blocked; any other delete asks first.
+    if (apiKeys.length <= 1) {
+      showNotification(t('config_management.visual.api_keys.delete_last_blocked'), 'error');
+      return;
+    }
+    showConfirmation({
+      title: t('config_management.visual.api_keys.delete_confirm_title'),
+      message: t('config_management.visual.api_keys.delete_confirm_message'),
+      variant: 'danger',
+      confirmText: t('config_management.visual.common.delete'),
+      onConfirm: () => {
+        setApiKeyIds(renderApiKeyIds.filter((id) => id !== apiKeyId));
+        updateApiKeys(apiKeys.filter((_, i) => i !== index));
+      },
+    });
   };
 
   const handleSave = () => {

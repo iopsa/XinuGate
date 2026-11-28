@@ -256,3 +256,34 @@ func TestReadConsoleHistoryStaleAndInvalidCursor(t *testing.T) {
 		t.Fatalf("missing dir err = %v, want ErrConsoleHistoryEmpty", err)
 	}
 }
+
+// TestConsoleJSONLMaybeReportLossesThrottles (P1-24): the drop/write-error
+// WARN fires once per new loss, then at most once a minute while losses
+// keep growing; a second call with unchanged counts reports nothing.
+func TestConsoleJSONLMaybeReportLossesThrottles(t *testing.T) {
+	w := &consoleJSONLWriter{}
+	w.drops = 5
+	w.maybeReportLosses()
+	if w.lastReportedDrops != 5 {
+		t.Fatalf("lastReportedDrops = %d, want 5", w.lastReportedDrops)
+	}
+	firstReport := w.lastReport
+	if firstReport.IsZero() {
+		t.Fatalf("lastReport is zero, want it set")
+	}
+	w.drops = 6
+	w.maybeReportLosses()
+	if w.lastReportedDrops != 5 {
+		t.Fatalf("second call within a minute reported drops = %d, want still 5", w.lastReportedDrops)
+	}
+	if !w.lastReport.Equal(firstReport) {
+		t.Fatalf("second call moved lastReport, want it unchanged")
+	}
+	// After the interval, new losses report again.
+	w.lastReport = time.Now().Add(-2 * time.Minute)
+	w.writeErrors = 2
+	w.maybeReportLosses()
+	if w.lastReportedDrops != 6 || w.lastReportedErrors != 2 {
+		t.Fatalf("after interval reported = drops %d errors %d, want 6/2", w.lastReportedDrops, w.lastReportedErrors)
+	}
+}

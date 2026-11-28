@@ -153,7 +153,7 @@
     "success_rate": "Success rate",
     "stat_success_hint": "Across {{total}} requests in the window",
     "stat_success_hint_daily": "Across {{total}} requests today",
-    "stat_credentials": "Credentials",
+    "stat_credentials": "OAuth credentials",
     "stat_credentials_hint": "{{active}} active · {{disabled}} not serving",
     "stat_credentials_empty": "No credential files found",
     "stat_provider_keys": "Provider keys",
@@ -163,6 +163,7 @@
     "traffic_title": "Live traffic",
     "traffic_description": "Success and failure counts per 10-minute bucket across the last {{window}}. Hover a column for its exact split.",
     "traffic_description_daily": "Success and failure counts per 1-hour bucket, today 00:00–24:00 WIB. Hover a column for its exact split.",
+    "daily_tokens_cost": "{{tokens}} tokens · {{cost}} today",
     "traffic_table": "Data table",
     "traffic_table_window": "Window",
     "traffic_chart_summary": "{{total}} requests over the last {{minutes}} minutes: {{success}} succeeded, {{failed}} failed.",
@@ -173,7 +174,7 @@
     "fleet_title": "Providers",
     "fleet_description": "Volume and success rate per provider over the same window.",
     "fleet_empty": "No provider traffic recorded yet.",
-    "fleet_credentials": "Credentials: {{value}}",
+    "fleet_accounts": "Accounts: {{value}}",
     "fleet_spark_label": "{{provider}} request volume",
     "fleet_requests": "requests",
     "provider_unknown": "Unattributed",
@@ -202,7 +203,7 @@
     "runtime_proxy": "Upstream proxy",
     "runtime_debug": "Debug",
     "runtime_file_logging": "File logging",
-    "runtime_request_log": "Request log",
+    "runtime_request_log": "Request file log",
     "runtime_ws_auth": "WebSocket auth",
     "runtime_model_prefix": "Model prefix",
     "runtime_link": "Edit configuration",
@@ -401,7 +402,7 @@
     "analytics_col_date": "Date",
     "analytics_col_api_key": "API Key",
     "analytics_cached_sub": "Cached {{tokens}}",
-    "analytics_breakdown_range_note": "Breakdown follows the selected period ({{range}}); long ranges map to All in the legacy breakdown."
+    "analytics_breakdown_range_note": "Breakdown follows the selected period ({{range}})."
   },
   "basic_settings": {
     "debug_enable": "Enable Debug Mode",
@@ -424,6 +425,9 @@
     "empty_title": "No credentials yet",
     "empty_desc": "Upload an auth file or connect a provider with OAuth to get started.",
     "empty_oauth_link": "Connect via OAuth",
+    "empty_oauth_confirm_title": "Connect via OAuth",
+    "empty_oauth_confirm_message": "OAuth accounts are connected on the Providers page. You will be taken there to add an account.",
+    "empty_oauth_confirm_button": "Go to Providers",
     "no_results_clear": "Clear filters",
     "title_section": "Auth Files",
     "upload_button": "Upload File",
@@ -530,6 +534,9 @@
     "filter_devin": "Devin",
     "filter_antigravity": "Antigravity",
     "filter_xai": "xAI",
+    "filter_nous": "Nous",
+    "filter_opencodefree": "OpenCode (free)",
+    "filter_opencode-free": "OpenCode (free)",
     "filter_iflow": "iFlow",
     "filter_vertex": "Vertex",
     "filter_empty": "Empty",
@@ -868,7 +875,7 @@
     "save": "Save/Update",
     "save_success": "Model disablement updated",
     "save_failed": "Failed to update model disablement",
-    "delete": "Delete Provider",
+    "delete": "Delete disablement",
     "delete_confirm": "Delete model disablement for {{provider}}?",
     "delete_success": "Provider model disablement removed",
     "delete_failed": "Failed to delete model disablement",
@@ -937,7 +944,7 @@
     "save": "Save/Update",
     "save_success": "Model aliases updated",
     "save_failed": "Failed to update model aliases",
-    "delete": "Delete Provider",
+    "delete": "Delete aliases",
     "delete_confirm": "Delete model aliases for {{provider}}?",
     "delete_link_title": "Unlink mapping",
     "delete_link_confirm": "Unlink mapping from <code>{{sourceModel}}</code> ({{provider}}) to alias <code>{{alias}}</code>?",
@@ -1103,20 +1110,24 @@
       "sections": {
         "common": {
           "title": "Common",
+          "shortTitle": "Common",
           "description": "The most-used settings, backed by the same data as the full sections"
         },
         "connectivity": {
           "title": "Access & Authentication",
+          "shortTitle": "Access",
           "description": "Server address, port, auth directory, and API keys",
           "public_models_endpoint": "Allow Public Model Discovery",
           "public_models_endpoint_desc": "Allow reading /v1/models and /v1beta/models without an API key. Model execution and chat completion still require a valid API key."
         },
         "logging": {
           "title": "Logging & Diagnostics",
+          "shortTitle": "Logging",
           "description": "Debug, log output, and usage statistics"
         },
         "advanced": {
           "title": "Advanced & Experimental",
+          "shortTitle": "Advanced",
           "description": "Header spoofing, signature cache, plugin sources, and other rarely changed settings",
           "plugins_title": "Plugins",
           "antigravity_title": "Antigravity",
@@ -1212,6 +1223,8 @@
           "error_logs_max_files": "Retained Error Log Files",
           "usage_statistics_enabled": "Enable In-memory Usage Statistics",
           "usage_statistics_enabled_desc": "Aggregate request usage statistics in memory",
+          "request_log": "Request file log",
+          "request_log_hint": "Write per-request entries to the request log file. This is the same setting shown on the System page; the Request Logs page reads the database and works either way.",
           "redis_usage_retention": "Redis Usage Queue Retention (seconds)",
           "redis_usage_retention_hint": "In-memory retention for RESP LPOP/RPOP usage output, max 3600 seconds",
           "antigravity_sensitive_words": "Sensitive Word Obfuscation",
@@ -1246,6 +1259,7 @@
         },
         "network": {
           "title": "Network Configuration",
+          "shortTitle": "Network",
           "description": "Proxy, retry, and routing settings",
           "proxy_url": "Proxy URL",
           "request_retry": "Request Retry Count",
@@ -1291,6 +1305,7 @@
         },
         "streaming": {
           "title": "Streaming Configuration",
+          "shortTitle": "Streaming",
           "description": "Keepalive and bootstrap retry settings",
           "keepalive_seconds": "Keepalive Seconds",
           "keepalive_hint": "Set to 0, a negative integer, or leave empty to disable keepalive",
@@ -1302,6 +1317,7 @@
         },
         "payload": {
           "title": "Payload Configuration",
+          "shortTitle": "Payload",
           "description": "Default values, raw JSON rules, override rules, and filter rules",
           "default_rules": "Default Rules",
           "default_rules_desc": "Use these default values when parameters are not specified in the request",
@@ -1328,6 +1344,9 @@
         "input_hint": "This only modifies the local config file content, it will not sync to the API Key Management interface",
         "error_empty": "Please enter an API key",
         "error_invalid": "API key contains invalid characters",
+ "delete_confirm_title": "Delete API key",
+ "delete_confirm_message": "Delete this API key? The change only takes effect when you save the config.",
+ "delete_last_blocked": "Cannot delete the last API key: at least one key is required to manage the panel.",
         "strength": {
           "label": "API key strength",
           "empty": "Not entered",
@@ -1429,10 +1448,6 @@
         "add": "Add"
       },
       "serverExtras": {
-        "serverId": {
-          "label": "Deployment ID",
-          "hint": "Stable UUID for this deployment. Saving an empty value generates a new ID."
-        },
         "trustedProxies": {
           "label": "Trusted proxies",
           "hint": "IP addresses or CIDRs; empty means forwarded headers are not trusted. Trusting all-address ranges risks client IP spoofing. Changes apply without a restart."
@@ -1463,10 +1478,6 @@
         "discoveryAuthRequired": {
           "label": "Advertise authentication requirement",
           "hint": "On by default. Broadcast metadata only; does not change actual API authentication."
-        },
-        "discoveryAdvertiseManagement": {
-          "label": "Advertise management service",
-          "hint": "Off by default. Only announces the management service exists; does not change remote access permissions."
         },
         "discoveryTitle": "LAN discovery",
         "discoveryHint": "Requires multicast-capable physical interfaces and a non-loopback listener. Docker usually needs host networking; reachability is not guaranteed."
@@ -2238,7 +2249,7 @@
       "alreadyAdded": "Already added",
       "close": "Close",
       "apply": "Apply ({{count}})",
-      "fetchFreeOnly": "Free only",
+      "fetchFreeOnly": "Free models only",
       "applyChanges": "Apply (+{{added}} / −{{removed}})",
       "syncHint": "Check or uncheck fetched models, then apply. Models outside these results and settings for retained models stay unchanged. An empty configured list follows backend defaults; it does not necessarily disable all models."
     },
@@ -3040,6 +3051,8 @@
   },
   "console": {
     "display_level": "Display level",
+    "dropped_lines": "{{count}} console line(s) dropped (history queue full) — history is incomplete",
+    "write_errors": "{{count}} console write error(s) — history is incomplete",
     "display_level_all": "All",
     "display_level_debug": "Debug+",
     "display_level_info": "Info+",
@@ -3090,7 +3103,7 @@
     "stat_success": "Success",
     "stat_error": "Error",
     "stat_keys": "Keys",
-    "stat_shown": "{{count}} of {{total}} shown",
+    "stat_shown": "{{count}} groups \u00b7 {{total}} requests",
     "search_placeholder": "Search id, model, provider, account, key, error...",
     "filters": "Filters",
     "sort": "Sort",

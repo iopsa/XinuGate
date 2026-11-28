@@ -16,6 +16,20 @@
   }
 }
 
+/* P1-10: edge fade -- the scrollbar is hidden, so a gradient mask is the
+   only hint that more tabs hide off-screen. */
+.tabsFadeLeft {
+  mask-image: linear-gradient(to right, transparent, #000 28px);
+}
+
+.tabsFadeRight {
+  mask-image: linear-gradient(to left, transparent, #000 28px);
+}
+
+.tabsFadeLeft.tabsFadeRight {
+  mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+
 .tab {
   position: relative;
   display: inline-flex;

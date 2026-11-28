@@ -641,3 +641,47 @@ func TestFinalizeLogsUnrouted404WhenUpstreamEvidenceOrPanicExists(t *testing.T) 
 		}
 	})
 }
+
+// TestDetectPreRoutingModelRejection (P1-1): only a 400 carrying the
+// model_not_found code, on an AI API route, with zero upstream attempts,
+// is a pre-routing rejection. Anything else must not mint a row.
+func TestDetectPreRoutingModelRejection(t *testing.T) {
+	reqBody := []byte(`{"model":"no-such-model","messages":[]}`)
+	respBody := []byte(`{"error":{"message":"unknown provider for model no-such-model","type":"invalid_request_error","code":"model_not_found","param":"model"}}`)
+	empty := logging.NewDeferredAPICapture()
+	withAttempt := logging.NewDeferredAPICapture()
+	withAttempt.RecordResponseMetadata(400, nil)
+	if withAttempt.AttemptCount() != 1 {
+		t.Fatalf("setup: AttemptCount() = %d, want 1", withAttempt.AttemptCount())
+	}
+
+	cases := []struct {
+		name      string
+		status    int
+		path      string
+		reqBody   []byte
+		respBody  []byte
+		pipeline  string
+		capture   *logging.DeferredAPICapture
+		wantModel string
+		wantOK    bool
+	}{
+		{"pre-routing chat rejection", 400, "/v1/chat/completions", reqBody, respBody, "", empty, "no-such-model", true},
+		{"pipeline error also signals", 400, "/v1/completions", nil, []byte(`{"error":"oops"}`), "unknown provider for model x", empty, "", true},
+		{"non-400 is not a rejection", 200, "/v1/chat/completions", reqBody, respBody, "", empty, "", false},
+		{"upstream 400 without code is not pre-routing", 400, "/v1/chat/completions", reqBody, []byte(`{"error":{"code":"bad_request"}}`), "", empty, "", false},
+		{"upstream attempt ran: no second row", 400, "/v1/chat/completions", reqBody, respBody, "", withAttempt, "", false},
+		{"no capture: fail closed", 400, "/v1/chat/completions", reqBody, respBody, "", nil, "", false},
+		{"models endpoint excluded", 400, "/v1/models/nope", reqBody, respBody, "", empty, "", false},
+		{"non-api route excluded", 400, "/v0/management/config", reqBody, respBody, "", empty, "", false},
+		{"responses route counts", 400, "/v1/responses", reqBody, respBody, "", empty, "no-such-model", true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			model, ok := detectPreRoutingModelRejection(tc.status, tc.path, tc.reqBody, tc.respBody, tc.pipeline, tc.capture)
+			if ok != tc.wantOK || model != tc.wantModel {
+				t.Errorf("detectPreRoutingModelRejection() = (%q, %v), want (%q, %v)", model, ok, tc.wantModel, tc.wantOK)
+			}
+		})
+	}
+}

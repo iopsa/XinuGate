@@ -26,7 +26,10 @@ type ValidatedGroup =
 /** 06 Payload  /  JSON /  /  /   */
 export function SectionPayload({ values, disabled, animateIn, onChange }: ConfigSectionProps) {
   const { t } = useTranslation();
-  const [opened, setOpened] = useState<Partial<Record<ValidatedGroup, boolean>>>({});
+  // P1-22: the first group opens by default so the tab no longer looks empty.
+  const [opened, setOpened] = useState<Partial<Record<ValidatedGroup, boolean>>>({
+    payloadDefaultRules: true,
+  });
 
   // 
   const groupErrors = useMemo<Record<ValidatedGroup, boolean>>(

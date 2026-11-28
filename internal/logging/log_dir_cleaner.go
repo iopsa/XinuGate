@@ -15,7 +15,7 @@ const logDirCleanerInterval = time.Minute
 
 var logDirCleanerCancel context.CancelFunc
 
-func configureLogDirCleanerLocked(logDir string, maxTotalSizeMB int, protectedPath string) {
+func configureLogDirCleanerLocked(logDir string, maxTotalSizeMB int, protectedPath string, extraProtected ...string) {
 	stopLogDirCleanerLocked()
 
 	if maxTotalSizeMB <= 0 {
@@ -34,7 +34,9 @@ func configureLogDirCleanerLocked(logDir string, maxTotalSizeMB int, protectedPa
 
 	ctx, cancel := context.WithCancel(context.Background())
 	logDirCleanerCancel = cancel
-	go runLogDirCleaner(ctx, filepath.Clean(dir), maxBytes, strings.TrimSpace(protectedPath))
+	protected := []string{strings.TrimSpace(protectedPath)}
+	protected = append(protected, extraProtected...)
+	go runLogDirCleaner(ctx, filepath.Clean(dir), maxBytes, protected...)
 }
 
 func stopLogDirCleanerLocked() {
@@ -45,12 +47,12 @@ func stopLogDirCleanerLocked() {
 	logDirCleanerCancel = nil
 }
 
-func runLogDirCleaner(ctx context.Context, logDir string, maxBytes int64, protectedPath string) {
+func runLogDirCleaner(ctx context.Context, logDir string, maxBytes int64, protectedPaths ...string) {
 	ticker := time.NewTicker(logDirCleanerInterval)
 	defer ticker.Stop()
 
 	cleanOnce := func() {
-		deleted, errClean := enforceLogDirSizeLimit(logDir, maxBytes, protectedPath)
+		deleted, errClean := enforceLogDirSizeLimit(logDir, maxBytes, protectedPaths...)
 		if errClean != nil {
 			log.WithError(errClean).Warn("logging: failed to enforce log directory size limit")
 			return
@@ -71,7 +73,7 @@ func runLogDirCleaner(ctx context.Context, logDir string, maxBytes int64, protec
 	}
 }
 
-func enforceLogDirSizeLimit(logDir string, maxBytes int64, protectedPath string) (int, error) {
+func enforceLogDirSizeLimit(logDir string, maxBytes int64, protectedPaths ...string) (int, error) {
 	if maxBytes <= 0 {
 		return 0, nil
 	}
@@ -90,9 +92,14 @@ func enforceLogDirSizeLimit(logDir string, maxBytes int64, protectedPath string)
 		return 0, errRead
 	}
 
-	protected := strings.TrimSpace(protectedPath)
-	if protected != "" {
-		protected = filepath.Clean(protected)
+	// P1-23: every protected path (main.log and, while the JSONL writer
+	// runs, the active console.jsonl) is counted toward the total but
+	// never deleted.
+	protected := make(map[string]struct{}, len(protectedPaths))
+	for _, p := range protectedPaths {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			protected[filepath.Clean(trimmed)] = struct{}{}
+		}
 	}
 
 	type logFile struct {
@@ -142,7 +149,7 @@ func enforceLogDirSizeLimit(logDir string, maxBytes int64, protectedPath string)
 		if total <= maxBytes {
 			break
 		}
-		if protected != "" && filepath.Clean(file.path) == protected {
+		if _, ok := protected[filepath.Clean(file.path)]; ok {
 			continue
 		}
 		if errRemove := os.Remove(file.path); errRemove != nil {
@@ -162,5 +169,9 @@ func isLogFileName(name string) bool {
 		return false
 	}
 	lower := strings.ToLower(trimmed)
-	return strings.HasSuffix(lower, ".log") || strings.HasSuffix(lower, ".log.gz")
+	// P1-23: console.jsonl history (active + lumberjack-rotated
+	// console-<timestamp>.jsonl) counts toward the total-size limit just
+	// like *.log; the active file itself is protected, never deleted.
+	return strings.HasSuffix(lower, ".log") || strings.HasSuffix(lower, ".log.gz") ||
+		strings.HasSuffix(lower, ".jsonl") || strings.HasSuffix(lower, ".jsonl.gz")
 }

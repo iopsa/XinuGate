@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -477,7 +478,99 @@ func (w *ResponseWriterWrapper) finalizeRequestLog(c *gin.Context) {
 			PipelineError:      w.collectRequestLogPipelineError(c),
 		},
 	}
-	store.FinalizePendingRequestLogs(traceID, fin)
+	finalized := store.FinalizePendingRequestLogs(traceID, fin)
+	if finalized == 0 && !store.HasPendingRequestLogs(traceID) {
+		// No usage record exists for this trace: either the request never
+		// executed a provider (pre-routing rejection) or its record is
+		// still in flight. The rejection recorder below only fires for a
+		// proven model_not_found 400 with zero upstream attempts, so a
+		// late usage record can never double-count.
+		w.recordPreRoutingRejection(c, store, traceID, fin, status)
+	}
+}
+
+// isAIAPIRouteForRejectedLog reports whether path is an AI API route whose
+// pre-routing model rejections belong in the request log. Model-list
+// endpoints are excluded: they never carry a request model.
+func isAIAPIRouteForRejectedLog(path string) bool {
+	if !strings.HasPrefix(path, "/v1/") && !strings.HasPrefix(path, "/v1beta/") {
+		return false
+	}
+	return !strings.Contains(path, "/models")
+}
+
+// detectPreRoutingModelRejection decides whether a finalized 400 is a
+// pre-routing model rejection that deserves a request-log row, and extracts
+// the requested model name. It only fires when the response itself proves
+// the model_not_found code and the deferred capture proves no upstream
+// attempt ran; without a capture it fails closed and records nothing, so an
+// executed attempt can never produce a second row for the same request.
+func detectPreRoutingModelRejection(status int, path string, reqBody, respBody []byte, pipelineErr string, capture *logging.DeferredAPICapture) (model string, ok bool) {
+	if status != http.StatusBadRequest || !isAIAPIRouteForRejectedLog(path) {
+		return "", false
+	}
+	if capture == nil || capture.AttemptCount() > 0 {
+		return "", false
+	}
+	signalled := bytes.Contains(respBody, []byte(`"model_not_found"`)) ||
+		strings.Contains(string(respBody), "unknown provider for model") ||
+		strings.Contains(pipelineErr, "unknown provider for model")
+	if !signalled {
+		return "", false
+	}
+	var parsed struct {
+		Model string `json:"model"`
+	}
+	if len(reqBody) > 0 {
+		_ = json.Unmarshal(reqBody, &parsed)
+	}
+	return strings.TrimSpace(parsed.Model), true
+}
+
+// deferredCaptureForRequestLog returns the deferred API capture for this
+// request, from the wrapper, the request context, or the gin context.
+func (w *ResponseWriterWrapper) deferredCaptureForRequestLog(c *gin.Context) *logging.DeferredAPICapture {
+	if w.deferredAPICapture != nil {
+		return w.deferredAPICapture
+	}
+	if c != nil && c.Request != nil {
+		if capture := logging.DeferredAPICaptureFromContext(c.Request.Context()); capture != nil {
+			return capture
+		}
+	}
+	if c != nil {
+		if value, exists := c.Get(logging.DeferredAPIResponseContextKey); exists {
+			if capture, ok := value.(*logging.DeferredAPICapture); ok {
+				return capture
+			}
+		}
+	}
+	return nil
+}
+
+// recordPreRoutingRejection records a pre-routing 400 model_not_found as a
+// request-log row. It runs only when FinalizePendingRequestLogs completed
+// nothing and no pending row exists for the trace.
+func (w *ResponseWriterWrapper) recordPreRoutingRejection(c *gin.Context, store *usagehistory.Store, traceID string, fin usagehistory.RequestLogFinalize, status int) {
+	if fin.ArtifactInput == nil {
+		return
+	}
+	capture := w.deferredCaptureForRequestLog(c)
+	model, ok := detectPreRoutingModelRejection(status, fin.Path, fin.ArtifactInput.ClientRequestBody, fin.ArtifactInput.ClientResponseBody, fin.ArtifactInput.PipelineError, capture)
+	if !ok {
+		return
+	}
+	summary := strings.TrimSpace(fin.ArtifactInput.PipelineError)
+	if summary == "" {
+		summary = strings.TrimSpace(string(fin.ArtifactInput.ClientResponseBody))
+	}
+	var start time.Time
+	if c != nil && c.Request != nil {
+		if requestStart, ok := logging.RequestStartTimeFromContext(c.Request.Context()); ok {
+			start = requestStart
+		}
+	}
+	store.RecordRejectedRequestLog(traceID, fin, model, summary, start)
 }
 
 // collectRequestLogUpstreamAttempts gathers per-attempt upstream bodies.

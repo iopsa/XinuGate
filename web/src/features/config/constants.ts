@@ -65,7 +65,7 @@ export const COMMON_FIELD_IDS = [
  */
 export const SECTION_VALIDATION_FIELDS: Record<VisualSectionId, readonly VisualConfigFieldPath[]> =
   {
-    connectivity: ['port', 'serverId', 'trustedProxies', 'discoveryServiceType'],
+    connectivity: ['port', 'trustedProxies', 'discoveryServiceType'],
     network: [
       'requestRetry',
       'maxRetryCredentials',
@@ -130,7 +130,6 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
 
   // ── connectivity ──────────────────────────────────────────────────────────
   githubToken: ['githubToken'],
-  serverId: ['serverId'],
   oauthErrorRules: ['oauthErrorRules'],
   trustedProxies: ['trustedProxies'],
   discoveryEnabled: ['discoveryEnabled'],
@@ -140,7 +139,6 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   discoveryInterfacesInclude: ['discoveryInterfacesInclude'],
   discoveryInterfacesExclude: ['discoveryInterfacesExclude'],
   discoveryAuthRequired: ['discoveryAuthRequired'],
-  discoveryAdvertiseManagement: ['discoveryAdvertiseManagement'],
   host: ['host'],
   port: ['port'],
   apiKeys: ['apiKeysText'],
@@ -172,6 +170,7 @@ export const FIELD_VALUE_KEYS: Record<string, readonly string[]> = {
   debug: ['debug'],
   commercialMode: ['commercialMode'],
   loggingToFile: ['loggingToFile'],
+  requestLog: ['requestLog'],
   logsMaxTotalSizeMb: ['logsMaxTotalSizeMb'],
   errorLogsMaxFiles: ['errorLogsMaxFiles'],
   redisUsageQueueRetentionSeconds: ['redisUsageQueueRetentionSeconds'],

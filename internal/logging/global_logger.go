@@ -244,7 +244,15 @@ func ConfigureLogOutput(cfg *config.Config) error {
 		stopConsoleJSONLWriterLocked()
 	}
 
-	configureLogDirCleanerLocked(logDir, cfg.LogsMaxTotalSizeMB, protectedPath)
+	// P1-23: while the JSONL writer runs, its active file counts toward the
+	// total-size limit but must never be deleted by the cleaner (rotated
+	// console-*.jsonl files are deletable). When logging to file is off
+	// there is no active writer, so nothing extra is protected.
+	extraProtected := []string{}
+	if cfg.LoggingToFile {
+		extraProtected = append(extraProtected, filepath.Join(logDir, consoleJSONLFileName))
+	}
+	configureLogDirCleanerLocked(logDir, cfg.LogsMaxTotalSizeMB, protectedPath, extraProtected...)
 	return nil
 }
 

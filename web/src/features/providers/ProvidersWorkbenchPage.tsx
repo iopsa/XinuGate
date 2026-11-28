@@ -286,7 +286,6 @@ export function ProvidersWorkbenchPage() {
             openCreate(brand);
           }
         }}
-        onAddCustomProvider={() => openCreate('openaiCompatibility')}
         onToggleConfigProvider={handleToggleConfig}
         onSelectOAuthProvider={(providerId, providerName) => {
           setSelectedOAuthProvider({ id: providerId, name: providerName });

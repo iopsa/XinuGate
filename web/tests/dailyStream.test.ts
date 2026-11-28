@@ -91,8 +91,12 @@ describe('applyDailyDelta', () => {
     expect(next.total_success).toBe(101);
     expect(next.total_failed).toBe(5);
     expect(next.total).toBe(106);
-    expect(next.buckets[23]).toEqual({ hour: 23, label: '23:00', success: 1, failed: 0 });
+    expect(next.buckets[23]).toEqual({ hour: 23, label: '23:00', success: 1, failed: 0, input_tokens: 31, output_tokens: 16, total_tokens: 47, cost_usd: 0 });
     expect(next.buckets[8]).toEqual({ hour: 8, label: '08:00', success: 0, failed: 0 });
+    expect(next.total_input_tokens).toBe(31);
+    expect(next.total_output_tokens).toBe(16);
+    expect(next.total_tokens).toBe(47);
+    expect(next.total_cost_usd).toBe(0);
     // Input is not mutated.
     expect(daily.total).toBe(105);
     expect(daily.buckets[23].success).toBe(0);
@@ -105,7 +109,7 @@ describe('applyDailyDelta', () => {
       eventFixture({ timestamp: DAY_START + 8 * 3600 + 900, seq: 2 }),
     );
 
-    expect(next.buckets[8]).toEqual({ hour: 8, label: '08:00', success: 1, failed: 0 });
+    expect(next.buckets[8]).toEqual({ hour: 8, label: '08:00', success: 1, failed: 0, input_tokens: 31, output_tokens: 16, total_tokens: 47, cost_usd: 0 });
     expect(next.buckets[23].success).toBe(0);
     expect(next.total).toBe(106);
   });
@@ -126,7 +130,12 @@ describe('applyDailyDelta', () => {
       label: '23:00',
       success: 11,
       failed: 1,
+      input_tokens: 31, output_tokens: 16, total_tokens: 47, cost_usd: 0,
     });
+    expect(next.providers[0].input_tokens).toBe(31);
+    expect(next.providers[0].output_tokens).toBe(16);
+    expect(next.providers[0].total_tokens).toBe(47);
+    expect(next.providers[0].cost_usd).toBe(0);
   });
 
   test('creates a provider row when the snapshot has none for it', () => {
@@ -140,7 +149,16 @@ describe('applyDailyDelta', () => {
     expect(next.providers[0].total).toBe(1);
     expect(next.providers[0].buckets).toHaveLength(24);
     expect(next.providers[0].buckets[23].success).toBe(1);
-    expect(next.providers[0].buckets[0]).toEqual({ hour: 0, label: '00:00', success: 0, failed: 0 });
+    expect(next.providers[0].buckets[0]).toEqual({
+      hour: 0,
+      label: '00:00',
+      success: 0,
+      failed: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      total_tokens: 0,
+      cost_usd: 0,
+    });
   });
 
   test('a failed event adds to failed, not success', () => {
@@ -152,7 +170,7 @@ describe('applyDailyDelta', () => {
     expect(next.total_success).toBe(100);
     expect(next.total_failed).toBe(6);
     expect(next.total).toBe(106);
-    expect(next.buckets[23]).toEqual({ hour: 23, label: '23:00', success: 0, failed: 1 });
+    expect(next.buckets[23]).toEqual({ hour: 23, label: '23:00', success: 0, failed: 1, input_tokens: 31, output_tokens: 16, total_tokens: 47, cost_usd: 0 });
     expect(next.providers[0].success).toBe(10);
     expect(next.providers[0].failed).toBe(2);
     expect(next.providers[0].total).toBe(12);

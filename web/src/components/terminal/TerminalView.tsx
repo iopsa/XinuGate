@@ -44,6 +44,10 @@ export function TerminalView({
   const [component, setComponent] = useState('');
   const [nextCursor, setNextCursor] = useState('');
   const [truncated, setTruncated] = useState(false);
+  // P1-24: console.jsonl writer losses reported by GET /console-logs.
+  // Any non-zero value means the history on screen is incomplete.
+  const [droppedLines, setDroppedLines] = useState(0);
+  const [writeErrors, setWriteErrors] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -101,6 +105,8 @@ export function TerminalView({
         }
         setNextCursor(res.nextCursor ?? '');
         setTruncated(Boolean(res.truncated));
+        setDroppedLines(typeof res.dropped_lines === 'number' ? res.dropped_lines : 0);
+        setWriteErrors(typeof res.write_errors === 'number' ? res.write_errors : 0);
       } catch (err) {
         const status = (err as { status?: number } | null)?.status;
         if (status === 410) {
@@ -303,6 +309,20 @@ export function TerminalView({
 
   return (
     <div className={styles.cardWrapper}>
+      {droppedLines > 0 || writeErrors > 0 ? (
+        <div className={styles.lossBanner} role="alert">
+          {[
+            droppedLines > 0
+              ? t('console.dropped_lines', { count: droppedLines })
+              : null,
+            writeErrors > 0
+              ? t('console.write_errors', { count: writeErrors })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </div>
+      ) : null}
       {/* Upper Level Bar: server level (records) vs display filters (views) */}
       <div className={styles.levelBar}>
         <label className={styles.levelLabel} htmlFor="console-log-level">

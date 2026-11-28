@@ -45,13 +45,13 @@ func TestAggregateDailyUsageWIBBoundary(t *testing.T) {
 		// Yesterday 23:00 WIB (Nov 24 16:00 UTC): outside today.
 		{Hour: utcHourUnix(2026, 11, 24, 16), Provider: "openai-compatible-nous", Model: "m", Requests: 100, Failed: 0},
 		// Today 00:00 WIB (Nov 24 17:00 UTC): hour 0.
-		{Hour: utcHourUnix(2026, 11, 24, 17), Provider: "openai-compatible-nous", Model: "m", Requests: 10, Failed: 3},
+		{Hour: utcHourUnix(2026, 11, 24, 17), Provider: "openai-compatible-nous", Model: "m", Requests: 10, Failed: 3, InputTokens: 1000, OutputTokens: 200, TotalTokens: 1200, CostUSD: 0.01},
 		// Today 08:00 WIB (Nov 25 01:00 UTC): hour 8.
-		{Hour: utcHourUnix(2026, 11, 25, 1), Provider: "openai-compatible-nous", Model: "m", Requests: 50, Failed: 5},
+		{Hour: utcHourUnix(2026, 11, 25, 1), Provider: "openai-compatible-nous", Model: "m", Requests: 50, Failed: 5, InputTokens: 5000, OutputTokens: 1000, TotalTokens: 6000, CostUSD: 0.05},
 		// Today 15:00 WIB (Nov 25 08:00 UTC): hour 15, other provider, all failed.
-		{Hour: utcHourUnix(2026, 11, 25, 8), Provider: "opencodefree", Model: "m", Requests: 7, Failed: 7},
+		{Hour: utcHourUnix(2026, 11, 25, 8), Provider: "opencodefree", Model: "m", Requests: 7, Failed: 7, InputTokens: 700, OutputTokens: 70, TotalTokens: 770},
 		// Today 23:00 WIB (Nov 25 16:00 UTC): hour 23.
-		{Hour: utcHourUnix(2026, 11, 25, 16), Provider: "openai-compatible-nous", Model: "m", Requests: 20, Failed: 0},
+		{Hour: utcHourUnix(2026, 11, 25, 16), Provider: "openai-compatible-nous", Model: "m", Requests: 20, Failed: 0, InputTokens: 2000, OutputTokens: 400, TotalTokens: 2400, CostUSD: 0.02},
 		// Tomorrow 00:00 WIB (Nov 25 17:00 UTC): outside today.
 		{Hour: utcHourUnix(2026, 11, 25, 17), Provider: "openai-compatible-nous", Model: "m", Requests: 999, Failed: 0},
 	}
@@ -72,6 +72,15 @@ func TestAggregateDailyUsageWIBBoundary(t *testing.T) {
 	// In-day requests: 10 + 50 + 7 + 20 = 87; failed: 3 + 5 + 7 + 0 = 15.
 	if resp.Total != 87 || resp.TotalFailed != 15 || resp.TotalSuccess != 72 {
 		t.Fatalf("totals = %+v, want total 87 failed 15 success 72", resp)
+	}
+	// P1-27: token/cost totals are the sum of the in-day buckets only.
+	// Input 1000+5000+700+2000 = 8700; output 200+1000+70+400 = 1670;
+	// total 1200+6000+770+2400 = 10370; cost 0.01+0.05+0+0.02 = 0.08.
+	if resp.TotalInputTokens != 8700 || resp.TotalOutputTokens != 1670 || resp.TotalTokens != 10370 || resp.TotalCostUSD != 0.08 {
+		t.Fatalf("token/cost totals = in %d out %d total %d cost %v, want 8700/1670/10370/0.08", resp.TotalInputTokens, resp.TotalOutputTokens, resp.TotalTokens, resp.TotalCostUSD)
+	}
+	if b0 := resp.Buckets[0]; b0.InputTokens != 1000 || b0.OutputTokens != 200 || b0.TotalTokens != 1200 || b0.CostUSD != 0.01 {
+		t.Fatalf("bucket 0 tokens = %+v, want 1000/200/1200/0.01", b0)
 	}
 	checkBucket := func(hour int, success, failed int64) {
 		t.Helper()
@@ -97,6 +106,9 @@ func TestAggregateDailyUsageWIBBoundary(t *testing.T) {
 	if nous.ID != "openai-compatible-nous" || nous.Total != 80 || nous.Success != 72 || nous.Failed != 8 {
 		t.Fatalf("first provider = %+v, want nous total 80 success 72 failed 8", nous)
 	}
+	if nous.InputTokens != 8000 || nous.OutputTokens != 1600 || nous.TotalTokens != 9600 || nous.CostUSD != 0.08 {
+		t.Fatalf("nous tokens = in %d out %d total %d cost %v, want 8000/1600/9600/0.08", nous.InputTokens, nous.OutputTokens, nous.TotalTokens, nous.CostUSD)
+	}
 	if len(nous.Buckets) != 24 {
 		t.Fatalf("nous buckets = %d, want 24", len(nous.Buckets))
 	}
@@ -109,6 +121,9 @@ func TestAggregateDailyUsageWIBBoundary(t *testing.T) {
 	oc := resp.Providers[1]
 	if oc.ID != "opencodefree" || oc.Total != 7 || oc.Success != 0 || oc.Failed != 7 {
 		t.Fatalf("second provider = %+v, want opencodefree total 7 success 0 failed 7", oc)
+	}
+	if oc.InputTokens != 700 || oc.OutputTokens != 70 || oc.TotalTokens != 770 || oc.CostUSD != 0 {
+		t.Fatalf("opencodefree tokens = in %d out %d total %d cost %v, want 700/70/770/0", oc.InputTokens, oc.OutputTokens, oc.TotalTokens, oc.CostUSD)
 	}
 	if oc.Buckets[15].Success != 0 || oc.Buckets[15].Failed != 7 {
 		t.Fatalf("opencodefree bucket 15 = %+v, want success 0 failed 7", oc.Buckets[15])

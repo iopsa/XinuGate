@@ -43,6 +43,14 @@ export function SectionLogging({
           }
         />
         <LoggingToFileToggle {...fieldProps} />
+        <ToggleSetting
+          fieldId="requestLog"
+          label={t('config_management.visual.sections.system.request_log')}
+          description={t('config_management.visual.sections.system.request_log_hint')}
+          checked={values.requestLog}
+          disabled={disabled}
+          onChange={(requestLog) => onChange({ requestLog })}
+        />
       </SettingList>
 
       <SettingList>

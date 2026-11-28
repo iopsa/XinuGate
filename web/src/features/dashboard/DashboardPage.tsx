@@ -10,7 +10,9 @@ import {
   IconSidebarSystem,
 } from '@/components/ui/icons';
 import { useAuthStore } from '@/stores';
-import { formatCompactNumber, formatDateValue, formatPercent } from '@/utils/format';
+import { formatCompactNumber, formatDateTimeValue, formatPercent } from '@/utils/format';
+import { formatTokens } from '@/lib/requestLogs';
+import { formatCost } from '@/features/usage/usageView';
 import { useDashboardOverview } from './hooks/useDashboardOverview';
 import { LiveWire } from './components/LiveWire';
 import { Meter } from './components/Meter';
@@ -35,6 +37,7 @@ export function DashboardPage() {
     connectionStatus,
     connected,
     config,
+    daily,
     counts,
     traffic,
     providers,
@@ -163,7 +166,7 @@ export function DashboardPage() {
     { label: t('dashboard.runtime_version'), value: serverVersion?.trim() || DASH },
     {
       label: t('dashboard.runtime_build'),
-      value: formatDateValue(serverBuildDate, i18n.language) || DASH,
+      value: formatDateTimeValue(serverBuildDate, i18n.language) || DASH,
     },
     { label: t('dashboard.runtime_proxy'), value: config?.proxyUrl?.trim() || DASH, mono: true },
   ];
@@ -232,7 +235,9 @@ export function DashboardPage() {
             className={`${styles.metaDot} ${connected ? styles.metaDotOn : ''}`}
             aria-hidden="true"
           />
-          {heroMetaLine} · {routingStrategy}
+          {[heroMetaLine, routingStrategy === DASH ? null : routingStrategy]
+            .filter(Boolean)
+            .join(' · ')}
         </p>
 
         <div className={styles.heroPanel} data-reveal="scale">
@@ -328,6 +333,14 @@ export function DashboardPage() {
           <header className={styles.panelHead}>
             <h2 className={styles.panelTitle}>{t('dashboard.traffic_title')}</h2>
             <p className={styles.sectionDescription}>{trafficDescription}</p>
+            {daily?.enabled && traffic.source === 'daily' ? (
+              <p className={styles.sectionDescription}>
+                {t('dashboard.daily_tokens_cost', {
+                  tokens: formatTokens(daily.total_tokens ?? 0),
+                  cost: formatCost(daily.total_cost_usd ?? 0),
+                })}
+              </p>
+            ) : null}
           </header>
           <ThroughputChart traffic={traffic} />
         </section>
@@ -348,7 +361,7 @@ export function DashboardPage() {
                       {providerLabel(provider.id, unknownProviderLabel)}
                     </span>
                     <span className={styles.fleetMeta}>
-                      {t('dashboard.fleet_credentials', { value: provider.credentials })}
+                      {t('dashboard.fleet_accounts', { value: provider.credentials })}
                     </span>
                   </div>
                   <Sparkline

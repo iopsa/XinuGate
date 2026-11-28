@@ -60,9 +60,8 @@
 //    streaming, oauth provider header defaults, antigravity signature
 //    cache, claude tool-search, quota switches: all flow through the
 //    rebuilt SDK config (handlers.UpdateClients(effectiveSDKConfig(cfg))).
-//  - server-id (server.server-id): no consumer found anywhere in this
-//    repo; changing it has no observable runtime effect, so it is not
-//    restart-required either.
+//  - server-id (server.server-id): removed from the UI in P1-8; no
+//    consumer was found anywhere in this repo.
 //
 // This set intentionally lists VISUAL field keys (VisualConfigValues keys),
 // not YAML paths, because the UI decides per rendered field.

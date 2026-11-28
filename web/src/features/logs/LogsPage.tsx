@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import { TerminalView } from '@/components/terminal/TerminalView';
 import { RequestLogsPage } from '@/features/requestLogs/RequestLogsPage';
-import { logsTabSearch, resolveLogsTab, type LogsTab } from '@/lib/logsTabs';
+import { logsTabSearch, resolveLogsTab, storeLogsTab, type LogsTab } from '@/lib/logsTabs';
 import styles from './LogsPage.module.scss';
 
 export function LogsPage() {
@@ -18,6 +18,8 @@ export function LogsPage() {
   const handleTabChange = useCallback(
     (next: LogsTab) => {
       setTab(next);
+      // P1-3: remember the tab so the sidebar link can keep ?tab=.
+      storeLogsTab(next);
       // Switching tabs drops ?id= so an open detail modal closes.
       setSearchParams(logsTabSearch(next), { replace: true });
     },

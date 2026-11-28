@@ -18,7 +18,6 @@ export type CodexLiveICEServerDraft = {
 };
 
 export type VisualConfigFieldPath =
-  | 'serverId'
   | 'oauthErrorRules'
   | 'trustedProxies'
   | 'discoveryServiceType'
@@ -148,7 +147,6 @@ export type PluginStoreAuthRule = {
 /** UI draft keys; YAML persistence uses the v8 tree, not these flattened names. */
 export type VisualConfigValues = {
   oauthErrorRules: OAuthChannelRules[];
-  serverId: string;
   githubToken: string;
   trustedProxies: string[];
   discoveryEnabled: boolean;
@@ -158,7 +156,6 @@ export type VisualConfigValues = {
   discoveryInterfacesInclude: string[];
   discoveryInterfacesExclude: string[];
   discoveryAuthRequired: boolean;
-  discoveryAdvertiseManagement: boolean;
 
   routingSessionAffinitySubagents: boolean;
   saveCooldownStatus: boolean;
@@ -212,6 +209,7 @@ export type VisualConfigValues = {
   debug: boolean;
   commercialMode: boolean;
   loggingToFile: boolean;
+  requestLog: boolean;
   logsMaxTotalSizeMb: string;
   errorLogsMaxFiles: string;
   usageStatisticsEnabled: boolean;
@@ -269,7 +267,6 @@ export const makeClientId = () => {
 
 export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   oauthErrorRules: [],
-  serverId: '',
   githubToken: '',
   trustedProxies: [],
   discoveryEnabled: false,
@@ -279,7 +276,6 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   discoveryInterfacesInclude: [],
   discoveryInterfacesExclude: [],
   discoveryAuthRequired: true,
-  discoveryAdvertiseManagement: false,
 
   routingSessionAffinitySubagents: true,
   saveCooldownStatus: false,
@@ -326,6 +322,7 @@ export const DEFAULT_VISUAL_VALUES: VisualConfigValues = {
   debug: false,
   commercialMode: false,
   loggingToFile: false,
+  requestLog: false,
   logsMaxTotalSizeMb: '',
   errorLogsMaxFiles: '',
   usageStatisticsEnabled: false,

@@ -77,6 +77,7 @@ const normalizePersistedStatusFilterMode = (value: unknown): AuthFilesStatusFilt
 export function AuthFilesPage() {
   const { t } = useTranslation();
   const showNotification = useNotificationStore((state) => state.showNotification);
+  const showConfirmation = useNotificationStore((state) => state.showConfirmation);
   const connectionStatus = useAuthStore((state) => state.connectionStatus);
   const resolvedTheme: ResolvedTheme = useThemeStore((state) => state.resolvedTheme);
   const pageTransitionLayer = usePageTransitionLayer();
@@ -643,7 +644,10 @@ export function AuthFilesPage() {
           compactMode={compactMode}
           onCompactModeChange={setCompactMode}
           deleteLabel={deleteAllButtonLabel}
-          deleteDisabled={disableControls || loading || deletingAll || files.length === 0}
+          deleteDisabled={
+            disableControls || loading || deletingAll || files.length === 0 || filtered.length === 0
+          }
+          deleteHidden={files.length === 0}
           deleteLoading={deletingAll}
           onDelete={() =>
             handleDeleteAll({
@@ -684,7 +688,19 @@ export function AuthFilesPage() {
                 >
                   {t('auth_files.upload_button')}
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => navigate('/ai-providers')}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    // P1-15: say where the button goes before navigating away.
+                    showConfirmation({
+                      title: t('auth_files.empty_oauth_confirm_title'),
+                      message: t('auth_files.empty_oauth_confirm_message'),
+                      confirmText: t('auth_files.empty_oauth_confirm_button'),
+                      onConfirm: () => navigate('/ai-providers'),
+                    })
+                  }
+                >
                   {t('auth_files.empty_oauth_link')}
                 </Button>
               </div>

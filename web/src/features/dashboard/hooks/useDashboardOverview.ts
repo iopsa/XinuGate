@@ -103,8 +103,17 @@ export const getProviderKeyCounts = (config: Config) => ({
   xai: config.xaiApiKeys?.length ?? 0,
   claude: config.claudeApiKeys?.length ?? 0,
   vertex: config.vertexApiKeys?.length ?? 0,
-  // Disabled OpenAI-compatible providers must not be counted as provider keys.
-  openai: config.openaiCompatibility?.filter((provider) => !provider.disabled).length ?? 0,
+  // P1-5: OpenAI-compatible providers count real API keys, not provider
+  // entries. One entry can hold several keys, and an entry without keys
+  // serves nothing; disabled providers still count as zero.
+  openai:
+    config.openaiCompatibility
+      ?.filter((provider) => !provider.disabled)
+      .reduce(
+        (sum, provider) =>
+          sum + (provider.apiKeyEntries ?? []).filter((entry) => entry.apiKey?.trim()).length,
+        0
+      ) ?? 0,
 });
 
 
@@ -307,6 +316,9 @@ export function useDashboardOverview() {
     connectionStatus,
     connected,
     config,
+    // P1-27: the raw daily snapshot, so the Dashboard can show today's
+    // token/cost totals (TrafficWindow carries requests only).
+    daily,
     counts,
     providerKeyCounts,
     traffic,

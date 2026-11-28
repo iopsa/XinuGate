@@ -39,6 +39,7 @@ import { AUTH_FILES_CHANGED_EVENT } from '@/features/authFiles/authFilesEvents';
 import { useDrawerVisualViewportHeight } from '@/hooks/useDrawerVisualViewportHeight';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { getSidebarShortcutLabel, isSidebarToggleShortcut } from '@/utils/sidebarShortcut';
+import { readStoredLogsTab } from '@/lib/logsTabs';
 
 const sidebarIcons: Record<string, ReactNode> = {
   dashboard: <IconSidebarDashboard size={18} />,
@@ -52,6 +53,26 @@ const sidebarIcons: Record<string, ReactNode> = {
   logs: <IconSidebarLogs size={18} />,
   system: <IconSidebarSystem size={18} />,
 };
+
+/**
+ * Target for the sidebar Logs link (P1-3). While on /logs the current
+ * ?tab= (and any ?id= detail) is kept; from another menu the last tab
+ * the user left open is restored; with no history it is plain /logs.
+ */
+function logsLinkTarget(
+  pathname: string,
+  search: string
+): string | { pathname: string; search: string } {
+  if (pathname === '/logs') {
+    const params = new URLSearchParams(search);
+    const tab = params.get('tab');
+    if (tab === 'requests' || tab === 'console') {
+      return { pathname: '/logs', search };
+    }
+  }
+  const stored = readStoredLogsTab();
+  return stored ? { pathname: '/logs', search: `tab=${stored}` } : '/logs';
+}
 
 interface SidebarNavLinkItem {
   kind?: 'link';
@@ -529,11 +550,18 @@ export function MainLayout() {
     const itemLabel = item.label ?? (item.labelKey ? t(item.labelKey) : '');
     const itemMeta = item.meta ?? (item.metaKey ? t(item.metaKey) : '');
     const accessibleLabel = item.badgeLabel ? `${itemLabel}, ${item.badgeLabel}` : itemLabel;
+    // P1-3: the Logs link keeps ?tab= -- the current tab while on /logs,
+    // otherwise the last tab the user left open (a plain "/logs" link
+    // always reset to the console tab).
+    const navTo =
+      item.path === '/logs'
+        ? logsLinkTarget(location.pathname, location.search)
+        : item.path;
 
     return (
       <NavLink
         key={item.path}
-        to={item.path}
+        to={navTo}
         className={({ isActive }) => `${className} ${isActive ? 'active' : ''}`}
         onClick={() => {
           focusedRailItemRef.current = null;

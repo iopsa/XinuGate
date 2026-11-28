@@ -154,5 +154,11 @@ func editConfigDocument(source configsource.Source) error {
 		fmt.Println("config document unchanged")
 		return nil
 	}
+	// P1-29: same class of fix as the v0 raw-YAML path (fase 1): a document
+	// with TLS enabled but cert/key empty would fail the next server start,
+	// so reject it here before the write lands.
+	if errValidate := config.ValidateTLSConfig(updated); errValidate != nil {
+		return fmt.Errorf("refusing to save invalid config: %w", errValidate)
+	}
 	return configsource.Write(source, updated)
 }

@@ -20,6 +20,9 @@ export interface ConsoleLogsResponse {
   logs: ConsoleLogEntry[];
   nextCursor?: string;
   truncated?: boolean;
+  // P1-24: console.jsonl writer losses (queue-full drops, disk write errors).
+  dropped_lines?: number;
+  write_errors?: number;
 }
 
 export interface ConsoleLogLevelResponse {

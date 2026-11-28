@@ -193,6 +193,10 @@ function emptyDailyBuckets(): DailyUsageBucket[] {
     label: `${String(hour).padStart(2, '0')}:00`,
     success: 0,
     failed: 0,
+    input_tokens: 0,
+    output_tokens: 0,
+    total_tokens: 0,
+    cost_usd: 0,
   }));
 }
 
@@ -211,7 +215,15 @@ export function applyDailyDelta(
 
   const buckets = daily.buckets.map((bucket) =>
     bucket.hour === hour
-      ? { ...bucket, success: bucket.success + success, failed: bucket.failed + event.failed }
+      ? {
+          ...bucket,
+          success: bucket.success + success,
+          failed: bucket.failed + event.failed,
+          input_tokens: (bucket.input_tokens ?? 0) + event.inputTokens,
+          output_tokens: (bucket.output_tokens ?? 0) + event.outputTokens,
+          total_tokens: (bucket.total_tokens ?? 0) + event.totalTokens,
+          cost_usd: (bucket.cost_usd ?? 0) + event.costUsd,
+        }
       : { ...bucket },
   );
 
@@ -229,9 +241,21 @@ export function applyDailyDelta(
       success: provider.success + success,
       failed: provider.failed + event.failed,
       total: provider.total + event.requests,
+      input_tokens: (provider.input_tokens ?? 0) + event.inputTokens,
+      output_tokens: (provider.output_tokens ?? 0) + event.outputTokens,
+      total_tokens: (provider.total_tokens ?? 0) + event.totalTokens,
+      cost_usd: (provider.cost_usd ?? 0) + event.costUsd,
       buckets: provider.buckets.map((bucket) =>
         bucket.hour === hour
-          ? { ...bucket, success: bucket.success + success, failed: bucket.failed + event.failed }
+          ? {
+              ...bucket,
+              success: bucket.success + success,
+              failed: bucket.failed + event.failed,
+              input_tokens: (bucket.input_tokens ?? 0) + event.inputTokens,
+              output_tokens: (bucket.output_tokens ?? 0) + event.outputTokens,
+              total_tokens: (bucket.total_tokens ?? 0) + event.totalTokens,
+              cost_usd: (bucket.cost_usd ?? 0) + event.costUsd,
+            }
           : bucket,
       ),
     };
@@ -241,12 +265,20 @@ export function applyDailyDelta(
       ...providerBuckets[hour],
       success,
       failed: event.failed,
+      input_tokens: event.inputTokens,
+      output_tokens: event.outputTokens,
+      total_tokens: event.totalTokens,
+      cost_usd: event.costUsd,
     };
     providers.push({
       id: event.provider,
       success,
       failed: event.failed,
       total: event.requests,
+      input_tokens: event.inputTokens,
+      output_tokens: event.outputTokens,
+      total_tokens: event.totalTokens,
+      cost_usd: event.costUsd,
       buckets: providerBuckets,
     });
   }
@@ -256,6 +288,10 @@ export function applyDailyDelta(
     total_success: daily.total_success + success,
     total_failed: daily.total_failed + event.failed,
     total: daily.total + event.requests,
+    total_input_tokens: (daily.total_input_tokens ?? 0) + event.inputTokens,
+    total_output_tokens: (daily.total_output_tokens ?? 0) + event.outputTokens,
+    total_tokens: (daily.total_tokens ?? 0) + event.totalTokens,
+    total_cost_usd: (daily.total_cost_usd ?? 0) + event.costUsd,
     buckets,
     providers,
   };

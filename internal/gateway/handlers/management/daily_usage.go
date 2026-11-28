@@ -27,25 +27,40 @@ type dailyUsageBucket struct {
 	Label   string `json:"label"` // "HH:00", WIB
 	Success int64  `json:"success"`
 	Failed  int64  `json:"failed"`
+	// P1-27: token/cost totals for the hour, from usage_history buckets.
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	TotalTokens  int64   `json:"total_tokens"`
+	CostUSD      float64 `json:"cost_usd"`
 }
 
 type dailyUsageProvider struct {
-	ID      string             `json:"id"`
-	Success int64              `json:"success"`
-	Failed  int64              `json:"failed"`
-	Total   int64              `json:"total"`
-	Buckets []dailyUsageBucket `json:"buckets"` // always 24, WIB hours 0-23
+	ID      string `json:"id"`
+	Success int64  `json:"success"`
+	Failed  int64  `json:"failed"`
+	Total   int64  `json:"total"`
+	// P1-27: token/cost totals for the provider today.
+	InputTokens  int64              `json:"input_tokens"`
+	OutputTokens int64              `json:"output_tokens"`
+	TotalTokens  int64              `json:"total_tokens"`
+	CostUSD      float64            `json:"cost_usd"`
+	Buckets      []dailyUsageBucket `json:"buckets"` // always 24, WIB hours 0-23
 }
 
 type dailyUsageResponse struct {
-	Enabled      bool                 `json:"enabled"`
-	Date         string               `json:"date"`     // YYYY-MM-DD, WIB calendar day
-	Timezone     string               `json:"timezone"` // "Asia/Jakarta"
-	TotalSuccess int64                `json:"total_success"`
-	TotalFailed  int64                `json:"total_failed"`
-	Total        int64                `json:"total"`
-	Buckets      []dailyUsageBucket   `json:"buckets"`   // always 24
-	Providers    []dailyUsageProvider `json:"providers"` // never null
+	Enabled      bool   `json:"enabled"`
+	Date         string `json:"date"`     // YYYY-MM-DD, WIB calendar day
+	Timezone     string `json:"timezone"` // "Asia/Jakarta"
+	TotalSuccess int64  `json:"total_success"`
+	TotalFailed  int64  `json:"total_failed"`
+	Total        int64  `json:"total"`
+	// P1-27: token/cost totals for the day (same WIB calendar day as above).
+	TotalInputTokens  int64                `json:"total_input_tokens"`
+	TotalOutputTokens int64                `json:"total_output_tokens"`
+	TotalTokens       int64                `json:"total_tokens"`
+	TotalCostUSD      float64              `json:"total_cost_usd"`
+	Buckets           []dailyUsageBucket   `json:"buckets"`   // always 24
+	Providers         []dailyUsageProvider `json:"providers"` // never null
 }
 
 // dailyUsageDayStartUnix returns the Unix timestamp (seconds) of 00:00 WIB on
@@ -76,6 +91,8 @@ func aggregateDailyUsage(buckets []usagehistory.Bucket, now time.Time) dailyUsag
 	outBuckets := emptyDailyUsageBuckets()
 	providerMap := make(map[string]*dailyUsageProvider)
 	var totalSuccess, totalFailed int64
+	var totalInputTokens, totalOutputTokens, totalTokens int64
+	var totalCostUSD float64
 
 	for _, b := range buckets {
 		if b.Hour < startUnix || b.Hour >= startUnix+int64(dailyUsageHours*3600) {
@@ -88,8 +105,16 @@ func aggregateDailyUsage(buckets []usagehistory.Bucket, now time.Time) dailyUsag
 		}
 		outBuckets[index].Success += success
 		outBuckets[index].Failed += b.Failed
+		outBuckets[index].InputTokens += b.InputTokens
+		outBuckets[index].OutputTokens += b.OutputTokens
+		outBuckets[index].TotalTokens += b.TotalTokens
+		outBuckets[index].CostUSD += b.CostUSD
 		totalSuccess += success
 		totalFailed += b.Failed
+		totalInputTokens += b.InputTokens
+		totalOutputTokens += b.OutputTokens
+		totalTokens += b.TotalTokens
+		totalCostUSD += b.CostUSD
 
 		provider, ok := providerMap[b.Provider]
 		if !ok {
@@ -98,9 +123,17 @@ func aggregateDailyUsage(buckets []usagehistory.Bucket, now time.Time) dailyUsag
 		}
 		provider.Buckets[index].Success += success
 		provider.Buckets[index].Failed += b.Failed
+		provider.Buckets[index].InputTokens += b.InputTokens
+		provider.Buckets[index].OutputTokens += b.OutputTokens
+		provider.Buckets[index].TotalTokens += b.TotalTokens
+		provider.Buckets[index].CostUSD += b.CostUSD
 		provider.Success += success
 		provider.Failed += b.Failed
 		provider.Total += b.Requests
+		provider.InputTokens += b.InputTokens
+		provider.OutputTokens += b.OutputTokens
+		provider.TotalTokens += b.TotalTokens
+		provider.CostUSD += b.CostUSD
 	}
 
 	providers := make([]dailyUsageProvider, 0, len(providerMap))
@@ -115,14 +148,18 @@ func aggregateDailyUsage(buckets []usagehistory.Bucket, now time.Time) dailyUsag
 	})
 
 	return dailyUsageResponse{
-		Enabled:      true,
-		Date:         wibNow.Format("2006-01-02"),
-		Timezone:     dailyUsageTimezone,
-		TotalSuccess: totalSuccess,
-		TotalFailed:  totalFailed,
-		Total:        totalSuccess + totalFailed,
-		Buckets:      outBuckets,
-		Providers:    providers,
+		Enabled:           true,
+		Date:              wibNow.Format("2006-01-02"),
+		Timezone:          dailyUsageTimezone,
+		TotalSuccess:      totalSuccess,
+		TotalFailed:       totalFailed,
+		Total:             totalSuccess + totalFailed,
+		TotalInputTokens:  totalInputTokens,
+		TotalOutputTokens: totalOutputTokens,
+		TotalTokens:       totalTokens,
+		TotalCostUSD:      totalCostUSD,
+		Buckets:           outBuckets,
+		Providers:         providers,
 	}
 }
 

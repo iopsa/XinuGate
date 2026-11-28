@@ -67,7 +67,7 @@ export function SectionAdvanced({
 
       <Collapsible
         label={t('config_management.visual.sections.advanced.plugins_title')}
-        defaultOpen={false}
+        defaultOpen
       >
         <FieldStack>
           <SettingList>

@@ -32,6 +32,8 @@ export type AuthFilesToolbarProps = {
   deleteLabel: string;
   deleteDisabled: boolean;
   deleteLoading: boolean;
+  /** P1-14: hide the delete button entirely when the vault is empty. */
+  deleteHidden?: boolean;
   onDelete: () => void;
 };
 
@@ -54,6 +56,7 @@ export function AuthFilesToolbar(props: AuthFilesToolbarProps) {
     deleteLabel,
     deleteDisabled,
     deleteLoading,
+    deleteHidden = false,
     onDelete,
   } = props;
   const { t } = useTranslation();
@@ -174,15 +177,17 @@ export function AuthFilesToolbar(props: AuthFilesToolbarProps) {
         )}
       </div>
 
-      <button
-        type="button"
-        className={styles.deleteAction}
-        onClick={onDelete}
-        disabled={deleteDisabled}
-      >
-        {deleteLoading ? <LoadingSpinner size={13} /> : <IconTrash2 size={14} />}
-        {deleteLabel}
-      </button>
+      {!deleteHidden && (
+        <button
+          type="button"
+          className={styles.deleteAction}
+          onClick={onDelete}
+          disabled={deleteDisabled}
+        >
+          {deleteLoading ? <LoadingSpinner size={13} /> : <IconTrash2 size={14} />}
+          {deleteLabel}
+        </button>
+      )}
     </div>
   );
 }

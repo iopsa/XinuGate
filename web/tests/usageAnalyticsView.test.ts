@@ -296,7 +296,7 @@ describe('sliceDonut', () => {
       (row) => row.value
     );
     expect(segments.length).toBe(9);
-    expect(segments[8].label).toBe('other');
+    expect(segments[8].label).toBe('Other');
     expect(segments[8].value).toBe(3);
   });
 

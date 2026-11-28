@@ -519,7 +519,7 @@ export function sliceDonut<T>(
   }));
   const otherValue = tail.reduce((sum, row) => sum + row.value, 0);
   if (tail.length > 0 && otherValue > 0) {
-    segments.push({ label: 'other', value: otherValue, color: CHART_OTHER_COLOR });
+    segments.push({ label: 'Other', value: otherValue, color: CHART_OTHER_COLOR });
   }
   return segments;
 }

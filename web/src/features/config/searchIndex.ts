@@ -225,14 +225,6 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
 
   // ── connectivity ──────────────────────────────────────────────────────────
   {
-    fieldId: 'serverId',
-    sectionId: 'connectivity',
-    labelKey: L('serverExtras.serverId.label'),
-    hintKey: L('serverExtras.serverId.hint'),
-    yamlKeys: ['server', 'server-id'],
-    keywords: ['UUID'],
-  },
-  {
     fieldId: 'oauthErrorRules',
     sectionId: 'advanced',
     labelKey: L('additions.oauthErrorRules.label'),
@@ -302,13 +294,6 @@ export const CONFIG_FIELD_SEARCH_INDEX: ConfigFieldSearchEntry[] = [
     labelKey: L('serverExtras.discoveryAuthRequired.label'),
     hintKey: L('serverExtras.discoveryAuthRequired.hint'),
     yamlKeys: ['server', 'discovery', 'auth-required'],
-  },
-  {
-    fieldId: 'discoveryAdvertiseManagement',
-    sectionId: 'connectivity',
-    labelKey: L('serverExtras.discoveryAdvertiseManagement.label'),
-    hintKey: L('serverExtras.discoveryAdvertiseManagement.hint'),
-    yamlKeys: ['server', 'discovery', 'advertise-management'],
   },
   {
     fieldId: 'host',

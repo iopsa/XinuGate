@@ -12,6 +12,16 @@
   width: 100%;
 }
 
+/* P1-24: console.jsonl writer losses (dropped lines / write errors). */
+.lossBanner {
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--viz-warning, #d99a3c);
+  background: color-mix(in srgb, var(--viz-warning, #d99a3c) 10%, transparent);
+  border-bottom: 1px solid var(--border-color);
+}
+
 .levelBar {
   display: flex;
   flex-wrap: wrap;

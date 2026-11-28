@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconPlus, IconSearch, IconSlidersHorizontal, IconX } from '@/components/ui/icons';
-import { Button } from '@/components/ui/Button';
+import { IconSearch, IconSlidersHorizontal, IconX } from '@/components/ui/icons';
 import { ProviderCard, type ProviderStats } from './ProviderCard';
 import { OAUTH_PROVIDER_DEFS } from '../descriptors';
 import type { ProviderBrand, ProviderGroup, ProviderResource } from '../types';
@@ -12,7 +11,6 @@ interface Props {
   groups: ProviderGroup[];
   authFiles: AuthFileItem[];
   onSelectConfigProvider: (brand: ProviderBrand, resource?: ProviderResource) => void;
-  onAddCustomProvider: () => void;
   onToggleConfigProvider: (brand: ProviderBrand, resource: ProviderResource, active: boolean) => void;
   onSelectOAuthProvider: (providerId: string, providerName: string) => void;
   onToggleOAuthProvider: (providerId: string, active: boolean) => void;
@@ -24,7 +22,6 @@ export function ProvidersOverviewGrid({
   groups,
   authFiles,
   onSelectConfigProvider,
-  onAddCustomProvider,
   onToggleConfigProvider,
   onSelectOAuthProvider,
   onToggleOAuthProvider,
@@ -244,7 +241,7 @@ export function ProvidersOverviewGrid({
           onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
           className={styles.statusSelect}
         >
-          <option value="all">All Status</option>
+          <option value="all">All</option>
           <option value="connected">Connected</option>
           <option value="error">Error</option>
           <option value="disabled">Disabled</option>
@@ -258,10 +255,6 @@ export function ProvidersOverviewGrid({
           <h2 className={styles.sectionTitle}>
             Custom Providers (OpenAI, Anthropic, Custom)
           </h2>
-          <Button size="sm" onClick={onAddCustomProvider}>
-            <IconPlus size={14} style={{ marginRight: 4 }} />
-            Add Custom Provider
-          </Button>
         </div>
 
         {customProviders.length === 0 ? (

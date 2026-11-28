@@ -22,6 +22,7 @@ import {
   type SortDirection,
 } from '@/lib/requestLogs';
 import { RequestLogDetailModal } from './RequestLogDetailModal';
+import { providerLabel } from '@/features/dashboard/utils';
 import styles from './RequestLogsPage.module.scss';
 
 const PAGE_SIZE = 50;
@@ -80,7 +81,12 @@ function loadColumns(): Set<ColumnId> {
 
 function loadRefresh(): number {
   try {
-    const raw = Number(window.localStorage.getItem(REFRESH_KEY));
+    // P1-2: a missing key means "never saved", which defaults to 10s
+    // (auto-refresh ON). Number(null) is 0, so reading the raw string
+    // first is what keeps an explicit 0 (Off) apart from "never saved".
+    const stored = window.localStorage.getItem(REFRESH_KEY);
+    if (stored === null) return 10;
+    const raw = Number(stored);
     if (REFRESH_OPTIONS.includes(raw)) return raw;
   } catch {
     // Fall through to the default.
@@ -481,7 +487,7 @@ export function RequestLogsPage({
           size="sm"
           ariaLabel={t('requestLogs.provider')}
           placeholder={t('requestLogs.provider')}
-          options={(filterOptions?.providers ?? []).map((value) => ({ value, label: value }))}
+          options={(filterOptions?.providers ?? []).map((value) => ({ value, label: providerLabel(value, value) }))}
           onChange={setProvider}
         />
         <Select
@@ -637,7 +643,7 @@ export function RequestLogsPage({
                     )}
                     {has('model') && <td>{latest.model || '—'}</td>}
                     {has('requested') && <td>{latest.requested_model || '—'}</td>}
-                    {has('provider') && <td>{latest.provider || '—'}</td>}
+                    {has('provider') && <td>{providerLabel(latest.provider, latest.provider || '—')}</td>}
                     {has('account') && <td>{latest.account || '—'}</td>}
                     {has('apiKey') && <td title={latest.api_key_id}>{latest.api_key_name || '—'}</td>}
                     {has('tokens') && (
@@ -696,7 +702,7 @@ export function RequestLogsPage({
                           )}
                           {has('model') && <td>{attempt.model || '—'}</td>}
                           {has('requested') && <td>{attempt.requested_model || '—'}</td>}
-                          {has('provider') && <td>{attempt.provider || '—'}</td>}
+                          {has('provider') && <td>{providerLabel(attempt.provider, attempt.provider || '—')}</td>}
                           {has('account') && <td>{attempt.account || '—'}</td>}
                           {has('apiKey') && <td title={attempt.api_key_id}>{attempt.api_key_name || '—'}</td>}
                           {has('tokens') && (

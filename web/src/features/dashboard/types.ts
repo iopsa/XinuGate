@@ -13,6 +13,11 @@ export interface DailyUsageBucket {
   label: string;
   success: number;
   failed: number;
+  // P1-27: token/cost totals for the hour, from /daily-usage.
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
 }
 
 export interface DailyUsageProvider {
@@ -20,6 +25,11 @@ export interface DailyUsageProvider {
   success: number;
   failed: number;
   total: number;
+  // P1-27: token/cost totals for the provider today.
+  input_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cost_usd: number;
   buckets: DailyUsageBucket[];
 }
 
@@ -30,6 +40,11 @@ export interface DailyUsageResponse {
   total_success: number;
   total_failed: number;
   total: number;
+  // P1-27: token/cost totals for the day (same WIB calendar day).
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_tokens: number;
+  total_cost_usd: number;
   buckets: DailyUsageBucket[];
   providers: DailyUsageProvider[];
 }
