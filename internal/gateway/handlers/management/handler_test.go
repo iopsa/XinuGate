@@ -2,6 +2,7 @@ package management
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	log "github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
 	"xinugate/internal/config"
 	"xinugate/internal/pluginhost"
@@ -44,6 +46,153 @@ func TestAuthenticateManagementKey_LocalhostIPBan_BlocksCorrectKeyDuringBan(t *t
 	}
 	if !strings.HasPrefix(errMsg, "IP banned due to too many failed attempts. Try again in") {
 		t.Fatalf("unexpected banned message: %q", errMsg)
+	}
+}
+
+// logCaptureHook records logrus entries emitted while it is installed.
+type logCaptureHook struct {
+	mu      sync.Mutex
+	entries []*log.Entry
+}
+
+func (h *logCaptureHook) Levels() []log.Level { return log.AllLevels }
+
+func (h *logCaptureHook) Fire(e *log.Entry) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.entries = append(h.entries, e)
+	return nil
+}
+
+// authMessages returns the messages of captured management-auth audit lines.
+func (h *logCaptureHook) authMessages() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	var out []string
+	for _, e := range h.entries {
+		if strings.HasPrefix(e.Message, "management auth") {
+			out = append(out, e.Message)
+		}
+	}
+	return out
+}
+
+// captureLogs installs a logrus hook capturing entries for the duration of the
+// test, silencing the standard logger output meanwhile.
+func captureLogs(t *testing.T) *logCaptureHook {
+	t.Helper()
+	hook := &logCaptureHook{}
+	std := log.StandardLogger()
+	oldHooks := std.ReplaceHooks(log.LevelHooks{})
+	oldOut := std.Out
+	std.AddHook(hook)
+	std.SetOutput(io.Discard)
+	t.Cleanup(func() {
+		std.ReplaceHooks(oldHooks)
+		std.SetOutput(oldOut)
+	})
+	return hook
+}
+
+func newTestAuthHandler() *Handler {
+	return &Handler{
+		cfg:            &config.Config{},
+		failedAttempts: make(map[string]*attemptInfo),
+		envSecret:      "test-secret",
+	}
+}
+
+func TestAuthenticateManagementKey_LogsFailureWithCooldown(t *testing.T) {
+	hook := captureLogs(t)
+	h := newTestAuthHandler()
+
+	if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "wrong-secret"); allowed {
+		t.Fatal("expected auth to be denied")
+	}
+	msgs := hook.authMessages()
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 auth log line after first failure, got %d: %v", len(msgs), msgs)
+	}
+	if !strings.Contains(msgs[0], "invalid management key") || !strings.Contains(msgs[0], "127.0.0.1") {
+		t.Fatalf("unexpected failure log line: %q", msgs[0])
+	}
+
+	// Immediate retry: counted, but not logged again (cooldown).
+	if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "wrong-secret"); allowed {
+		t.Fatal("expected auth to be denied")
+	}
+	if msgs := hook.authMessages(); len(msgs) != 1 {
+		t.Fatalf("expected still 1 auth log line within cooldown, got %d: %v", len(msgs), msgs)
+	}
+
+	// After the cooldown expires, the next failure is logged again.
+	h.failedAttempts["127.0.0.1"].lastFailureLog = time.Now().Add(-61 * time.Second)
+	if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "wrong-secret"); allowed {
+		t.Fatal("expected auth to be denied")
+	}
+	if msgs := hook.authMessages(); len(msgs) != 2 {
+		t.Fatalf("expected 2 auth log lines after cooldown expiry, got %d: %v", len(msgs), msgs)
+	}
+}
+
+func TestAuthenticateManagementKey_LogsBanAndBannedAttemptOnce(t *testing.T) {
+	hook := captureLogs(t)
+	h := newTestAuthHandler()
+
+	for i := 0; i < 5; i++ {
+		if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "wrong-secret"); allowed {
+			t.Fatalf("expected auth to be denied at attempt %d", i+1)
+		}
+	}
+	msgs := hook.authMessages()
+	// 1 failure line (first attempt, then cooldown) + 1 ban line (5th attempt).
+	if len(msgs) != 2 {
+		t.Fatalf("expected 2 auth log lines after 5 failures, got %d: %v", len(msgs), msgs)
+	}
+	if !strings.Contains(msgs[1], "banned after 5 failed attempts") || !strings.Contains(msgs[1], "127.0.0.1") {
+		t.Fatalf("unexpected ban log line: %q", msgs[1])
+	}
+
+	// Correct key while banned: denied, and the attempt is logged once.
+	if allowed, statusCode, _ := h.AuthenticateManagementKey("127.0.0.1", true, "test-secret"); allowed || statusCode != http.StatusForbidden {
+		t.Fatalf("expected correct key to be denied while banned")
+	}
+	msgs = hook.authMessages()
+	if len(msgs) != 3 || !strings.Contains(msgs[2], "while IP banned") {
+		t.Fatalf("expected 1 'while banned' log line, got %d: %v", len(msgs), msgs)
+	}
+
+	// Further attempts while banned: denied, not logged again.
+	if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "test-secret"); allowed {
+		t.Fatal("expected auth to be denied while banned")
+	}
+	if msgs := hook.authMessages(); len(msgs) != 3 {
+		t.Fatalf("expected still 3 auth log lines, got %d: %v", len(msgs), msgs)
+	}
+}
+
+func TestAuthenticateManagementKey_LogsMissingKey(t *testing.T) {
+	hook := captureLogs(t)
+	h := newTestAuthHandler()
+
+	if allowed, statusCode, errMsg := h.AuthenticateManagementKey("127.0.0.1", true, ""); allowed || statusCode != http.StatusUnauthorized || errMsg != "missing management key" {
+		t.Fatalf("expected missing-key denial, got allowed=%v status=%d msg=%q", allowed, statusCode, errMsg)
+	}
+	msgs := hook.authMessages()
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "missing management key") {
+		t.Fatalf("expected 1 missing-key log line, got %v", msgs)
+	}
+}
+
+func TestAuthenticateManagementKey_SuccessLogsNothing(t *testing.T) {
+	hook := captureLogs(t)
+	h := newTestAuthHandler()
+
+	if allowed, _, _ := h.AuthenticateManagementKey("127.0.0.1", true, "test-secret"); !allowed {
+		t.Fatal("expected auth to succeed")
+	}
+	if msgs := hook.authMessages(); len(msgs) != 0 {
+		t.Fatalf("expected no auth log lines on success, got %v", msgs)
 	}
 }
 

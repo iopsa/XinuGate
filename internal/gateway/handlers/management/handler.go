@@ -31,6 +31,14 @@ type attemptInfo struct {
 	count        int
 	blockedUntil time.Time
 	lastActivity time.Time // track last activity for cleanup
+	// lastFailureLog is when the last auth-failure line for this IP was
+	// logged. Failure lines are rate-limited per IP (authFailureLogCooldown)
+	// so a client hammering the endpoint without a key cannot flood the log.
+	lastFailureLog time.Time
+	// banNotified is true once an attempt made while this IP is banned has
+	// been logged, so a banned client polling the endpoint logs one line per
+	// ban instead of one line per request.
+	banNotified bool
 }
 
 // attemptCleanupInterval controls how often stale IP entries are purged
@@ -451,12 +459,20 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 	if ai != nil && !ai.blockedUntil.IsZero() {
 		if now.Before(ai.blockedUntil) {
 			remaining := ai.blockedUntil.Sub(now).Round(time.Second)
+			notify := !ai.banNotified
+			if notify {
+				ai.banNotified = true
+			}
 			h.attemptsMu.Unlock()
+			if notify {
+				logManagementAuthWarn("management auth attempt from %s while IP banned (%s remaining)", clientIP, remaining)
+			}
 			return false, http.StatusForbidden, fmt.Sprintf("IP banned due to too many failed attempts. Try again in %s", remaining)
 		}
 		// Ban expired, reset state
 		ai.blockedUntil = time.Time{}
 		ai.count = 0
+		ai.banNotified = false
 	}
 	h.attemptsMu.Unlock()
 
@@ -464,7 +480,13 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 		return false, http.StatusForbidden, "remote management disabled"
 	}
 
-	fail := func() {
+	// fail records one failed authentication attempt for this IP. Auth
+	// failures are logged with a per-IP cooldown (authFailureLogCooldown)
+	// and a ban is always logged when it is imposed, so a client polling
+	// the management API without a key cannot flood the log while a real
+	// brute-force episode still leaves a trace.
+	fail := func(reason string) {
+		now := time.Now()
 		h.attemptsMu.Lock()
 		aip := h.failedAttempts[clientIP]
 		if aip == nil {
@@ -472,12 +494,26 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 			h.failedAttempts[clientIP] = aip
 		}
 		aip.count++
-		aip.lastActivity = time.Now()
+		aip.lastActivity = now
+		var (
+			banned     bool
+			logFailure bool
+		)
 		if aip.count >= maxFailures {
-			aip.blockedUntil = time.Now().Add(banDuration)
+			aip.blockedUntil = now.Add(banDuration)
 			aip.count = 0
+			aip.banNotified = false
+			banned = true
+		} else if now.Sub(aip.lastFailureLog) >= authFailureLogCooldown {
+			aip.lastFailureLog = now
+			logFailure = true
 		}
 		h.attemptsMu.Unlock()
+		if banned {
+			logManagementAuthWarn("management auth: IP %s banned after %d failed attempts", clientIP, maxFailures)
+		} else if logFailure {
+			logManagementAuthWarn("management auth failed (%s) from %s", reason, clientIP)
+		}
 	}
 
 	reset := func() {
@@ -494,7 +530,7 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 	}
 
 	if provided == "" {
-		fail()
+		fail("missing management key")
 		return false, http.StatusUnauthorized, "missing management key"
 	}
 
@@ -513,7 +549,7 @@ func (h *Handler) AuthenticateManagementKey(clientIP string, localClient bool, p
 	}
 
 	if secretHash == "" || !h.authCache.verify(secretHash, provided) {
-		fail()
+		fail("invalid management key")
 		return false, http.StatusUnauthorized, "invalid management key"
 	}
 
