@@ -128,6 +128,31 @@ type releaseResponse struct {
 	Assets []releaseAsset `json:"assets"`
 }
 
+// giteaRelease mirrors the subset of the Gitea releases API used here.
+// Unlike GitHub releases, Gitea assets carry no digest.
+type giteaRelease struct {
+	TagName string         `json:"tag_name"`
+	Name    string         `json:"name"`
+	Draft   bool           `json:"draft"`
+	Assets  []releaseAsset `json:"assets"`
+}
+
+func isGitHubAPIReleaseURL(releaseURL string) bool {
+	parsed, err := url.Parse(releaseURL)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(parsed.Host, "api.github.com")
+}
+
+func isGiteaReleaseURL(releaseURL string) bool {
+	parsed, err := url.Parse(releaseURL)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(parsed.Host, "gitea.com") && strings.Contains(parsed.Path, "/api/v1/repos/")
+}
+
 // StaticDir resolves the directory that stores the management control panel asset.
 func StaticDir(configFilePath string) string {
 	if override := strings.TrimSpace(os.Getenv("MANAGEMENT_STATIC_PATH")); override != "" {
@@ -243,6 +268,11 @@ func EnsureLatestManagementHTML(ctx context.Context, staticDir string, proxyURL 
 			return nil, nil
 		}
 
+		if remoteHash == "" && localHash != "" && strings.EqualFold(downloadedHash, localHash) {
+			log.Debug("management asset is already up to date")
+			return nil, nil
+		}
+
 		if err = atomicWriteFile(localPath, data); err != nil {
 			log.WithError(err).Warn("failed to update management asset on disk")
 			return nil, nil
@@ -285,6 +315,17 @@ func resolveReleaseURL(repo string) string {
 		}
 	}
 
+	if host == "gitea.com" {
+		parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+		if len(parts) >= 4 && parts[0] == "api" && parts[1] == "v1" && parts[2] == "repos" {
+			return parsed.String()
+		}
+		if len(parts) >= 2 && parts[0] != "" && parts[1] != "" {
+			repoName := strings.TrimSuffix(parts[1], ".git")
+			return fmt.Sprintf("https://gitea.com/api/v1/repos/%s/%s/releases", parts[0], repoName)
+		}
+	}
+
 	return defaultManagementReleaseURL
 }
 
@@ -293,8 +334,12 @@ func fetchLatestAsset(ctx context.Context, client *http.Client, releaseURL strin
 		releaseURL = defaultManagementReleaseURL
 	}
 
+	accept := "application/json"
+	if isGitHubAPIReleaseURL(releaseURL) {
+		accept = "application/vnd.github+json"
+	}
 	headers := map[string]string{
-		"Accept":     "application/vnd.github+json",
+		"Accept":     accept,
 		"User-Agent": httpUserAgent,
 	}
 	if token := githubauth.TokenForURL(releaseURL); token != "" {
@@ -304,6 +349,28 @@ func fetchLatestAsset(ctx context.Context, client *http.Client, releaseURL strin
 	data, err := httpfetch.GetBytes(ctx, client, releaseURL, headers, 0)
 	if err != nil {
 		return nil, "", fmt.Errorf("fetch release: %w", err)
+	}
+
+	if isGiteaReleaseURL(releaseURL) {
+		var releases []giteaRelease
+		if err = json.Unmarshal(data, &releases); err != nil {
+			return nil, "", fmt.Errorf("decode release response: %w", err)
+		}
+		for i := range releases {
+			if releases[i].Draft {
+				continue
+			}
+			for j := range releases[i].Assets {
+				asset := &releases[i].Assets[j]
+				if strings.EqualFold(asset.Name, managementAssetName) {
+					// Gitea assets carry no digest, so the caller compares
+					// downloaded bytes with the local file instead.
+					return asset, "", nil
+				}
+			}
+			return nil, "", fmt.Errorf("management asset %s not found in latest release", managementAssetName)
+		}
+		return nil, "", fmt.Errorf("no releases found")
 	}
 
 	var release releaseResponse

@@ -1,6 +1,7 @@
 package management
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -19,7 +20,10 @@ import (
 )
 
 const (
-	latestReleaseURL       = "https://api.github.com/repos/xinu/XinuGate/releases/latest"
+	// XinuGate publishes releases on Gitea (gitea.com/xinu/XinuGate); the
+	// GitHub mirrors carry no releases, so the version check reads the
+	// Gitea releases list (newest first) instead of GitHub /releases/latest.
+	latestReleaseURL       = "https://gitea.com/api/v1/repos/xinu/XinuGate/releases"
 	latestReleaseUserAgent = "XinuGate"
 )
 
@@ -34,17 +38,60 @@ func (h *Handler) GetConfig(c *gin.Context) {
 type releaseInfo struct {
 	TagName string `json:"tag_name"`
 	Name    string `json:"name"`
+	Draft   bool   `json:"draft"`
 }
 
 func setLatestReleaseRequestHeaders(req *http.Request) {
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", latestReleaseUserAgent)
-	if token := util.ResolveGitHubToken(); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
 }
 
-// GetLatestVersion returns the latest release version from GitHub without downloading assets.
+// fetchLatestReleaseVersion returns the tag of the newest non-draft release
+// from the Gitea releases list at releaseURL.
+func fetchLatestReleaseVersion(ctx context.Context, client *http.Client, releaseURL string) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releaseURL, nil)
+	if err != nil {
+		return "", err
+	}
+	setLatestReleaseRequestHeaders(req)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if errClose := resp.Body.Close(); errClose != nil {
+			log.WithError(errClose).Debug("failed to close latest version response body")
+		}
+	}()
+
+	if resp.StatusCode != http.StatusOK {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return "", fmt.Errorf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var releases []releaseInfo
+	if errDecode := json.NewDecoder(resp.Body).Decode(&releases); errDecode != nil {
+		return "", errDecode
+	}
+
+	for _, info := range releases {
+		if info.Draft {
+			continue
+		}
+		version := strings.TrimSpace(info.TagName)
+		if version == "" {
+			version = strings.TrimSpace(info.Name)
+		}
+		if version != "" {
+			return version, nil
+		}
+	}
+
+	return "", errors.New("no releases found")
+}
+
+// GetLatestVersion returns the latest release version from Gitea without downloading assets.
 func (h *Handler) GetLatestVersion(c *gin.Context) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	proxyURL := ""
@@ -56,42 +103,9 @@ func (h *Handler) GetLatestVersion(c *gin.Context) {
 		util.SetProxy(sdkCfg, client)
 	}
 
-	req, err := http.NewRequestWithContext(c.Request.Context(), http.MethodGet, latestReleaseURL, nil)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "request_create_failed", "message": err.Error()})
-		return
-	}
-	setLatestReleaseRequestHeaders(req)
-
-	resp, err := client.Do(req)
+	version, err := fetchLatestReleaseVersion(c.Request.Context(), client, latestReleaseURL)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "request_failed", "message": err.Error()})
-		return
-	}
-	defer func() {
-		if errClose := resp.Body.Close(); errClose != nil {
-			log.WithError(errClose).Debug("failed to close latest version response body")
-		}
-	}()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		c.JSON(http.StatusBadGateway, gin.H{"error": "unexpected_status", "message": fmt.Sprintf("status %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))})
-		return
-	}
-
-	var info releaseInfo
-	if errDecode := json.NewDecoder(resp.Body).Decode(&info); errDecode != nil {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "decode_failed", "message": errDecode.Error()})
-		return
-	}
-
-	version := strings.TrimSpace(info.TagName)
-	if version == "" {
-		version = strings.TrimSpace(info.Name)
-	}
-	if version == "" {
-		c.JSON(http.StatusBadGateway, gin.H{"error": "invalid_response", "message": "missing release version"})
 		return
 	}
 
