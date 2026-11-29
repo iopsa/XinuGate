@@ -27,7 +27,6 @@ import (
 	"xinugate/internal/config/appenv"
 	"xinugate/internal/configsource"
 	"xinugate/internal/gateway"
-	"xinugate/internal/githubauth"
 	"xinugate/internal/home"
 	"xinugate/internal/homeplugins"
 	"xinugate/internal/logging"
@@ -837,7 +836,6 @@ func run() (exitStatus int) {
 	} else {
 		cfg.AuthDir = resolvedAuthDir
 	}
-	githubauth.SetToken(cfg.GitHubToken)
 	webui.SetCurrentConfig(cfg)
 	setupUsageHistory(cfg, configFilePath)
 

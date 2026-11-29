@@ -77,7 +77,6 @@ var hiddenConfigPaths = []string{
 	"access.api-keys",
 	"api-keys",
 	"api_keys",
-	"server.github-token",
 }
 
 // configOwnershipTabs mirrors the Management Center tab layout. Paths that do

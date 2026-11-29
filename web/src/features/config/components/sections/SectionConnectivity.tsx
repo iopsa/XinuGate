@@ -103,16 +103,6 @@ export function SectionConnectivity({
       <ApiKeysField {...fieldProps} />
 
       <SettingList>
-        <TextSetting
-          fieldId="githubToken"
-          label={t('config_management.visual.sections.server.github_token')}
-          description={t('config_management.visual.sections.server.github_token_hint')}
-          type="password"
-          autoComplete="new-password"
-          value={values.githubToken}
-          onChange={(githubToken) => onChange({ githubToken })}
-          disabled={disabled}
-        />
         <BlockSetting
           fieldId="trustedProxies"
           label={t('config_management.visual.serverExtras.trustedProxies.label')}

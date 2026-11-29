@@ -16,7 +16,7 @@ func SetToken(token string) {
 	configuredToken.Store(&token)
 }
 
-// ResolveToken prefers the server configuration, then the legacy environment settings.
+// ResolveToken reads the token from the environment settings.
 func ResolveToken() string {
 	if token := configuredToken.Load(); token != nil && *token != "" {
 		return *token

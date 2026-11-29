@@ -42,7 +42,6 @@
 //  - request-retry / max-retry-credentials / max-retry-interval:
 //    AuthManager.SetRetryConfig in UpdateClientsContext.
 //  - ws-auth: s.wsAuthEnabled.Store in UpdateClientsContext.
-//  - github-token: githubauth.SetToken in UpdateClientsContext.
 //  - public-models-endpoint: allowPublicModels closure reads
 //    s.getConfig() per request (server_routes.go).
 //  - allow-remote / secret-key: read from h.cfg per request in the

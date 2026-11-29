@@ -15,7 +15,7 @@ export interface VisualFieldChange {
 
 // Secrets are redacted in the loaded document and must never be rendered,
 // old value or new value.
-const SECRET_FIELDS: ReadonlySet<string> = new Set(['rmSecretKey', 'githubToken']);
+const SECRET_FIELDS: ReadonlySet<string> = new Set(['rmSecretKey']);
 const MASKED = '••••••';
 
 // UI-only draft values that are not config changes.

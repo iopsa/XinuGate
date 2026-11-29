@@ -334,7 +334,6 @@ var redactedConfigV8Paths = [][]string{
 	{"management", "secret-key"},
 	{"management", "encryption-key"},
 	{"api-keys"},
-	{"server", "github-token"},
 }
 
 const maskedAPIKeyPrefix = "__XG_MASKED__"

@@ -14,7 +14,6 @@ import (
 	"xinugate/internal/config"
 	"xinugate/internal/config/appenv"
 	"xinugate/internal/gateway/clientip"
-	"xinugate/internal/githubauth"
 	"xinugate/internal/logging"
 	"xinugate/internal/providers"
 	"xinugate/internal/redisqueue"
@@ -206,7 +205,6 @@ func (s *Server) UpdateClientsContext(ctx context.Context, cfg *config.Config) b
 	if oldCfg != nil && s.wsAuthChanged != nil && oldCfg.WebsocketAuth != cfg.WebsocketAuth {
 		s.wsAuthChanged(oldCfg.WebsocketAuth, cfg.WebsocketAuth)
 	}
-	githubauth.SetToken(cfg.GitHubToken)
 	webui.SetCurrentConfig(cfg)
 	clientip.SetTrustedProxies(cfg.TrustedProxies)
 	usagehistory.ApplyConfig(cfg.UsageStatisticsEnabled, filepath.Dir(s.configFilePath))

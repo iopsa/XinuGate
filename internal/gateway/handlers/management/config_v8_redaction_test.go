@@ -18,7 +18,6 @@ access:
     - client-key-alpha
     - client-key-beta
 server:
-  github-token: github-secret
   port: 20128
 oauth:
   providers:
@@ -44,7 +43,7 @@ oauth:
 	}
 	_ = encoder.Close()
 	redacted := safe.String()
-	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
+	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "turn-user", "turn-secret"} {
 		if strings.Contains(redacted, secret) {
 			t.Fatalf("redacted document still contains %q:\n%s", secret, redacted)
 		}
@@ -90,7 +89,7 @@ oauth:
 	}
 
 	unchanged := restore(t, nil)
-	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
+	for _, secret := range []string{"server-hash", "client-key-alpha", "client-key-beta", "turn-user", "turn-secret"} {
 		if !strings.Contains(unchanged, secret) {
 			t.Fatalf("restored document lost %q:\n%s", secret, unchanged)
 		}
@@ -104,7 +103,7 @@ oauth:
 	if strings.Contains(rotated, "server-hash") {
 		t.Fatalf("restored document kept the old secret-key after rotation:\n%s", rotated)
 	}
-	for _, secret := range []string{"client-key-alpha", "client-key-beta", "github-secret", "turn-user", "turn-secret"} {
+	for _, secret := range []string{"client-key-alpha", "client-key-beta", "turn-user", "turn-secret"} {
 		if !strings.Contains(rotated, secret) {
 			t.Fatalf("rotation lost unrelated secret %q:\n%s", secret, rotated)
 		}

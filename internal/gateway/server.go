@@ -27,7 +27,6 @@ import (
 	"xinugate/internal/gateway/clientip"
 	managementHandlers "xinugate/internal/gateway/handlers/management"
 	"xinugate/internal/gateway/middleware"
-	"xinugate/internal/githubauth"
 	"xinugate/internal/logging"
 	"xinugate/internal/pluginhost"
 	"xinugate/internal/redisqueue"
@@ -258,7 +257,6 @@ func NewServer(cfg *config.Config, authManager *auth.Manager, accessManager *sdk
 	if authManager != nil {
 		authManager.SetRetryConfig(cfg.RequestRetry, time.Duration(cfg.MaxRetryInterval)*time.Second, cfg.MaxRetryCredentials)
 	}
-	githubauth.SetToken(cfg.GitHubToken)
 	webui.SetCurrentConfig(cfg)
 	auth.SetQuotaCooldownDisabled(cfg.DisableCooling)
 	auth.SetTransientErrorCooldownSeconds(cfg.TransientErrorCooldownSeconds)

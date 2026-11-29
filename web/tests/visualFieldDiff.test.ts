@@ -30,20 +30,17 @@ describe('visual field diff (P0-6)', () => {
   });
 
   test('secrets are masked and the real values never appear', () => {
-    const current = { ...baseline, rmSecretKey: 'new-secret-key', githubToken: 'ghp_new' };
-    const changes = buildVisualFieldDiff(
-      baseline,
-      current,
-      new Set(['rmSecretKey', 'githubToken']),
-      { managementKeySet: true }
-    );
-    expect(changes).toHaveLength(2);
+    const current = { ...baseline, rmSecretKey: 'new-secret-key' };
+    const changes = buildVisualFieldDiff(baseline, current, new Set(['rmSecretKey']), {
+      managementKeySet: true,
+    });
+    expect(changes).toHaveLength(1);
     for (const change of changes) {
       expect(change.secret).toBe(true);
       expect(change.oldValue).toBe('••••••');
       expect(change.newValue).toBe('••••••');
       expect(change.oldValue).not.toContain('new-secret-key');
-      expect(change.newValue).not.toContain('ghp_new');
+      expect(change.newValue).not.toContain('new-secret-key');
     }
   });
 
